@@ -33,4 +33,10 @@ for everything else.
 - License files: the firmware includes FM1 Open (GPL-3.0 with the FM1 SDK linking exception) and M-VAVE's binary
   SDK under its own terms, plus Audrey II's MIT code. Their license files are attached.
 
-Built by GitHub Actions from the tagged commit with JieLi PI32v2 toolchain 2.5.3.
+## How it was built
+
+Built by GitHub Actions from the tagged commit with JieLi's PI32v2 toolchain 2.5.3 (clang 4.0.1), from JieLi's
+public download. JieLi's current download has rebuilt copies of five toolchain programs (`clang.exe`,
+`pi32v2-ld.exe`, `LLVMgold.dll`, `llvm-ar.exe`, `llvm-objcopy.exe`) whose checksums differ from the ones FM1 Open
+pins, so the build accepts those five. Every other toolchain file, and all of FM1 Open's SDK, memory and link
+checks, passed as normal.

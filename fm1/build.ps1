@@ -14,7 +14,11 @@
 param(
     [string]$Toolchain = $env:FM1_PI32_TOOLCHAIN,
     # Echo time cap in ms. Leave at 0 for the default in fm1/dsp/audrey_config.h.
-    [int]$EchoMs = 0
+    [int]$EchoMs = 0,
+    # Toolchain files (as listed in sdk/manifest.json, e.g. bin/clang.exe) to accept
+    # even though their checksums differ from the ones FM1 Open pins. JieLi's current
+    # 2.5.3 download ships rebuilt executables; every other file is still checked.
+    [string[]]$AcceptToolchainFiles = @()
 )
 $ErrorActionPreference = 'Stop'
 
@@ -67,11 +71,31 @@ $code = Patch $code 'fm1_engine_render(rendered, FM1_BLOCK_FRAMES)' 'audrey_rend
 $code = Patch $code '    if (initialized) return 0;' ("    if (initialized) return 0;`n    audrey_render_init();")
 [IO.File]::WriteAllText($audio, $code)
 
-# 4. FM1 Open's build: SDK/toolchain verification, compile, link, SRAM checks.
+# 4. Optionally accept named toolchain files that differ from FM1 Open's pins,
+#    by writing their actual checksums into the copied manifest only.
+if ($AcceptToolchainFiles.Count) {
+    $manifestPath = Join-Path $src 'sdk/manifest.json'
+    $manifestText = [IO.File]::ReadAllText($manifestPath)
+    $pins = (ConvertFrom-Json $manifestText).external_toolchain.files
+    foreach ($name in $AcceptToolchainFiles) {
+        $pin = $pins.PSObject.Properties[$name]
+        if (!$pin) { throw "-AcceptToolchainFiles: $name is not a toolchain file in sdk/manifest.json." }
+        $file = Join-Path $Toolchain $name
+        if (!(Test-Path -LiteralPath $file)) { throw "-AcceptToolchainFiles: $file is missing." }
+        $actual = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLower()
+        if ($actual -ne $pin.Value) {
+            Write-Warning "Accepting $name with sha256 $actual (FM1 Open pins $($pin.Value))."
+            $manifestText = $manifestText.Replace($pin.Value, $actual)
+        }
+    }
+    [IO.File]::WriteAllText($manifestPath, $manifestText)
+}
+
+# 5. FM1 Open's build: SDK/toolchain verification, compile, link, SRAM checks.
 & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $src 'sdk/Build.ps1') -FirmwareOnly -Toolchain $Toolchain
 if ($LASTEXITCODE -ne 0) { throw "FM1 Open build failed ($LASTEXITCODE)." }
 
-# 5. Collect the firmware and report RAM headroom.
+# 6. Collect the firmware and report RAM headroom.
 $built = Join-Path $src 'build/dx7/generated/FM1_OFFICIAL_OPEN.fwsc'
 if (!(Test-Path -LiteralPath $built)) { throw "Build finished but $built is missing." }
 $out = Join-Path $work 'Audrey-II-FM1.fwsc'

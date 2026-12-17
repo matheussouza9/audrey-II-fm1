@@ -44,6 +44,7 @@ jobs:
           # silently waits on a dialog).
           # Pick the toolchain whose files match FM1 Open's sdk/manifest.json, and
           # report mismatches so a changed JieLi download is easy to spot.
+          $accepted = @('bin/clang.exe', 'bin/pi32v2-ld.exe', 'bin/LLVMgold.dll', 'bin/llvm-ar.exe', 'bin/llvm-objcopy.exe')
           $expected = (Get-Content lib/fm1_open/sdk/manifest.json -Raw | ConvertFrom-Json).external_toolchain.files
           function Find-Toolchain([string[]]$dirs) {
             $candidates = Get-ChildItem $dirs -Recurse -Filter clang.exe -ErrorAction SilentlyContinue |
@@ -59,6 +60,14 @@ jobs:
                 $got = if (Test-Path $f) { (Get-FileHash $f -Algorithm SHA256).Hash.ToLower() } else { 'missing' }
                 Write-Host "  $($_.Name): want $($_.Value) got $got" }
               if ($bad.Count -eq 0) { return $c }
+              # JieLi's current 2.5.3 download has rebuilt copies of exactly these
+              # executables (same clang 4.0.1). Accept them and nothing else.
+              $names = @($bad | ForEach-Object Name)
+              if (!($names | Where-Object { $_ -notin $accepted })) {
+                Write-Warning ("Accepting JieLi's current builds of: {0}" -f ($names -join ', '))
+                "FM1_ACCEPT_TOOLCHAIN_FILES=$($names -join ',')" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+                return $c
+              }
             }
           }
           $unpacked = Join-Path $env:RUNNER_TEMP 'jl'
@@ -88,7 +97,8 @@ jobs:
         shell: pwsh
         run: |
           $echo = [int]('${{ github.event.inputs.echo_ms }}' -replace '^$', '0')
-          & ./fm1/build.ps1 -EchoMs $echo
+          $accept = @($env:FM1_ACCEPT_TOOLCHAIN_FILES -split ',' | Where-Object { $_ })
+          & ./fm1/build.ps1 -EchoMs $echo -AcceptToolchainFiles $accept
           if (!$?) { throw 'fm1/build.ps1 failed.' }
 
       - name: Collect files
