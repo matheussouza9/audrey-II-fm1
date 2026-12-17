@@ -15,8 +15,8 @@
  *   MAIN       : feedback gain on every page (the "big knob")
  *   E1         : previous / next page
  *   FX         : next page             PLAY : toggle !! (half-time echo)
- *   OCT- / OCT+: keyboard octave       GLO (hold): fine adjust
- *   GLO (tap)  : global menu (DEBUG, ABOUT pages, chosen with E1 or FX like the
+ *   OCT- / OCT+: keyboard octave       EDIT (hold): fine adjust
+ *   GLO        : global menu (DEBUG, ABOUT pages, chosen with E1 or FX like the
  *                main pages). HOME goes back to the panel. The LED of the
  *                current side stays on: GLO in the menu, HOME on the panel.
  *   HOME (hold) + knob: reset that parameter to its power-up value
@@ -387,11 +387,10 @@ static struct {
     unsigned check;                             /* changes when any figure changes */
 } dbg;
 enum { VIEW_PANEL, VIEW_DEBUG, VIEW_ABOUT };
-static uint8_t view, glo_used;           /* view: VIEW_* */
+static uint8_t view;          /* view: VIEW_* */
 static uint8_t global_page = VIEW_DEBUG; /* last global page shown */
 static unsigned battery_raw;   /* smoothed ADC, 0..1023 */
 static int battery_seen;
-static uint32_t previous_glo;
 static uint32_t xruns, xrun_base;
 static uint8_t stats_seen;
 static uint16_t led_state;
@@ -711,8 +710,8 @@ void groove_screen_init(void)
     page = 0;
     focus = AUDREY_FEEDBACK_GAIN;
     octave = -2; /* keys F3..G5 -> F1..G3, around Audrey's default E2 */
-    previous_buttons = previous_keys = previous_glo = 0;
-    view = VIEW_PANEL; global_page = VIEW_DEBUG; glo_used = 0;
+    previous_buttons = previous_keys = 0;
+    view = VIEW_PANEL; global_page = VIEW_DEBUG;
     battery_seen = 0;
     lit_key = -1;
     notice = NULL;
@@ -763,26 +762,16 @@ void groove_screen_control(void)
         show_notice(notice_text, now, 1200U);
     }
 
-    /* GLO is fine adjust while held; a tap with no knob turned opens the global
-     * menu. HOME goes back to the panel. */
-    if (pressed & BUTTON(GLO)) glo_used = 0;
-    if (c.buttons & BUTTON(GLO)) {
-        int moved = c.encoders[ENC_E1] || c.encoders[ENC_MAIN] || (c.buttons & BUTTON(HOME));
-        for (unsigned i = 0; i < 4; ++i) moved |= c.encoders[ENC_K1 + i] != 0;
-        if (moved) glo_used = 1;
-    }
-    if ((previous_glo & ~c.buttons & BUTTON(GLO)) && !glo_used) {
-        if (view == VIEW_PANEL) {
-            view = global_page;
-            mark_all();
-        }
+    /* GLO opens the global menu; HOME goes back to the panel. */
+    if ((pressed & BUTTON(GLO)) && view == VIEW_PANEL) {
+        view = global_page;
+        mark_all();
     }
     if ((pressed & BUTTON(HOME)) && view != VIEW_PANEL) {
         global_page = view;
         view = VIEW_PANEL;
         mark_all();
     }
-    previous_glo = c.buttons;
     const int in_debug = view != VIEW_PANEL;
 
     /* Pages: FX steps forward, E1 steps either way. */
@@ -804,7 +793,7 @@ void groove_screen_control(void)
     }
 
     /* Knobs: MAIN is always feedback; K1-K4 follow the page. */
-    const int fine = (c.buttons & BUTTON(GLO)) != 0;
+    const int fine = (c.buttons & BUTTON(EDIT)) != 0;
     const int reset = (c.buttons & BUTTON(HOME)) != 0;
     turn(AUDREY_FEEDBACK_GAIN, c.encoders[ENC_MAIN], fine, reset);
     for (unsigned i = 0; i < 4 && !in_debug; ++i) turn(pages[page].slots[i].param, c.encoders[ENC_K1 + i], fine, reset);

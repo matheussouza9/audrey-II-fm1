@@ -79,7 +79,7 @@ lives on. Around it, the feedback vortex lights up ring by ring as feedback rise
 | **PLAY** | Toggle **!!**, the half-time echo (LED on = halved). K4 on the DELAY page does the same |
 | **OCT− / OCT+** | Keyboard octave, −3 to 0. The default is −2, so the keys span F1 to G3 |
 | Note keys | Set the string pitch chromatically. It glides, like turning FREQUENCY |
-| **GLO** (hold) | Fine adjustment while turning a knob |
+| **EDIT** (hold) | Fine adjustment while turning a knob |
 | **HOME** (hold) + turn | Reset that parameter to its power-up value (for **!!**: off) |
 | MASTER pot | FM-1 master volume |
 
