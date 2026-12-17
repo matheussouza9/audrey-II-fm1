@@ -135,6 +135,14 @@ jobs:
           name: Audrey-II-FM1
           path: dist/
 
+      # Link maps (address -> function), for reading emulator traces such as the PC histogram.
+      - name: Keep the link map
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force maps | Out-Null
+          $map = 'fm1/build/fm1_src/build/dx7/sdk.map'
+          if (Test-Path $map) { Copy-Item $map maps/audrey-sdk.map }
+
       # The loader page doubles as the GitHub Pages site (served from https, which Web MIDI needs).
       - name: Stage the Pages site
         shell: pwsh
@@ -158,12 +166,20 @@ jobs:
           New-Item -ItemType Directory -Force control | Out-Null
           Copy-Item fm1/build/FM1-Open-stock.fwsc control/FM1-Open-V14-stock.fwsc
           (Get-FileHash control/FM1-Open-V14-stock.fwsc -Algorithm SHA256).Hash.ToLower() + '  FM1-Open-V14-stock.fwsc' | Set-Content control/SHA256SUMS.txt
+          $map = 'fm1/build/fm1_src/build/dx7/sdk.map'
+          if (Test-Path $map) { Copy-Item $map maps/open-stock-sdk.map }
 
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'workflow_dispatch' && inputs.stock_control
         with:
           name: FM1-Open-stock-control
           path: control/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: link-maps
+          path: maps/
+          if-no-files-found: ignore
 
       - name: Publish pre-release
         if: startsWith(github.ref, 'refs/tags/v')
