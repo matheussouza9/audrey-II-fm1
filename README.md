@@ -95,7 +95,8 @@ There is no MIDI control of Audrey's parameters. Audio goes out through the FM-1
 
 ## Flashing
 
-1. Build the firmware (below) or download a `.fwsc` from this repo's releases, if one has been published.
+1. Download `Audrey-II-FM1.fwsc` from the [latest release](https://github.com/matheussouza9/audrey-II-fm1/releases),
+   or build it yourself (below).
 2. Open the [FM1 Workbench](https://open.m-vave.com/fm1-workbench) in Chrome or Edge and connect the FM-1 over USB.
 3. **Back up** your projects, samples and DX7 voices.
 4. Update with `Audrey-II-FM1.fwsc`, and keep the device powered while it writes.
@@ -110,6 +111,10 @@ There is no MIDI control of Audrey's parameters. Audio goes out through the FM-1
   `C:\JL\pi32`. Download it from
   [JieLi's toolchain page](https://doc.zh-jieli.com/Tools/zh-cn/dev_tools/dev_env/jl_toolchain.html).
 - Git, to fetch the FM1 Open submodule.
+
+Every push of a `v*` tag builds the firmware on GitHub Actions ([`build.yml`](.github/workflows/build.yml)) and
+publishes it as a pre-release. You can also run that workflow by hand from the Actions tab. To build on your own
+Windows machine:
 
 ### Build
 
