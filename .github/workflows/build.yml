@@ -40,8 +40,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Toolchain download failed.' }
           Write-Host ("Installer: {0} bytes, sha256 {1}" -f (Get-Item $installer).Length, (Get-FileHash $installer -Algorithm SHA256).Hash)
 
-          # The installer is Inno Setup. Unpack it with innoextract; if that can't
-          # read this Inno version, run the installer silently instead.
+          # The installer is Inno Setup: unpack it with innoextract (running it
+          # silently waits on a dialog).
           # Pick the toolchain whose files match FM1 Open's sdk/manifest.json, and
           # report mismatches so a changed JieLi download is easy to spot.
           $expected = (Get-Content lib/fm1_open/sdk/manifest.json -Raw | ConvertFrom-Json).external_toolchain.files
@@ -65,18 +65,19 @@ jobs:
           choco install innoextract -y --no-progress | Out-Null
           innoextract --info $installer
           innoextract -e -s -d $unpacked $installer
-          $root = if ($LASTEXITCODE -eq 0) { Find-Toolchain @($unpacked) }
-          if (!$root) {
-            Write-Host 'innoextract gave no toolchain; running the installer silently.'
-            $installed = 'C:\JL'
-            $p = Start-Process $installer -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',"/DIR=$installed",'/LOG=jl-install.log' -Wait -PassThru
-            Write-Host "Installer exit code: $($p.ExitCode)"
-            if (Test-Path jl-install.log) { Get-Content jl-install.log -Tail 40 }
-            $root = Find-Toolchain @($installed, 'C:\JL', "$env:ProgramFiles", "${env:ProgramFiles(x86)}", $unpacked)
+          if ($LASTEXITCODE -ne 0) { throw 'innoextract could not unpack the toolchain installer.' }
+          $root = Find-Toolchain @($unpacked)
+          # Diagnostics: compiler version and code signatures of the executables.
+          Get-ChildItem $unpacked -Recurse -Filter clang.exe | ForEach-Object {
+            Write-Host "== $($_.FullName)"
+            & $_.FullName --version 2>&1 | Select-Object -First 3 | ForEach-Object { "  $_" }
+            Get-ChildItem $_.DirectoryName -Include *.exe, *.dll -Recurse:$false -File | Where-Object Name -in @('clang.exe','llvm-ar.exe','llvm-nm.exe','llvm-objcopy.exe','LLVMgold.dll','pi32v2-ld.exe') | ForEach-Object {
+              $sig = Get-AuthenticodeSignature $_.FullName
+              "  {0,-18} {1,10} bytes  {2:yyyy-MM-dd}  signature: {3} {4}" -f $_.Name, $_.Length, $_.LastWriteTime, $sig.Status, $sig.SignerCertificate.Subject }
           }
           if (!$root) {
             Write-Host 'clang.exe files found:'
-            Get-ChildItem $unpacked, 'C:\JL' -Recurse -Filter clang.exe -ErrorAction SilentlyContinue | ForEach-Object FullName
+            Get-ChildItem $unpacked -Recurse -Filter clang.exe -ErrorAction SilentlyContinue | ForEach-Object FullName
             Get-ChildItem $unpacked -Recurse -Depth 2 -ErrorAction SilentlyContinue | Select-Object -First 80 | ForEach-Object FullName
             throw 'No PI32v2 toolchain (bin/clang.exe + bin/pi32v2-ld.exe) found.'
           }
