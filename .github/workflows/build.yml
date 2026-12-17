@@ -9,7 +9,8 @@
 #   release  Tags only, after test passes: GitHub pre-release with the files.
 #   pages    Tags only, after test passes: the loader page on GitHub Pages.
 #
-# - Run it by hand (Actions > CI > Run workflow) to get the firmware and the
+# - It runs on every pull request (and on manual runs: Actions > CI > Run
+#   workflow, which also takes an echo cap), and gives the firmware and the
 #   standalone loader page as build artifacts, tested.
 # - Push a tag named v* (for example v0.1.0) to build, test and publish.
 #
@@ -23,8 +24,14 @@ on:
       echo_ms:
         description: Echo length cap in ms (0 = the default in fm1/dsp/audrey_config.h)
         default: "0"
+  pull_request:
   push:
     tags: ["v*"]
+
+# A newer push to the same pull request replaces its run in progress.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
