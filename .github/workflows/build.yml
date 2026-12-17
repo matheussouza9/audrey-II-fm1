@@ -1,9 +1,12 @@
 # Builds the Audrey II firmware for the M-VAVE FM-1 on Windows (FM1 Open's
 # build needs Windows and the JieLi PI32v2 toolchain).
 #
-# - Run it by hand (Actions > Build > Run workflow) to get the
-#   firmware as a build artifact.
+# - Run it by hand (Actions > Build > Run workflow) to get the firmware and the
+#   standalone Workbench page as a build artifact.
 # - Push a tag named v* (for example v0.1.0) to build it and publish a GitHub pre-release.
+#
+# The online FM1 Workbench cannot load a .fwsc, so the file to flash from is
+# Audrey-II-FM1-Workbench-<version>.html (the Workbench with Audrey built in).
 name: Build
 
 on:
@@ -98,7 +101,11 @@ jobs:
         run: |
           $echo = [int]('${{ github.event.inputs.echo_ms }}' -replace '^$', '0')
           $accept = @($env:FM1_ACCEPT_TOOLCHAIN_FILES -split ',' | Where-Object { $_ })
-          & ./fm1/build.ps1 -EchoMs $echo -AcceptToolchainFiles $accept
+          # The page links to the matching source (GPL). GitHub's archive has no
+          # submodules, so the page also names FM1 Open in its notices.
+          $ref = if ($env:GITHUB_REF -like 'refs/tags/v*') { "refs/tags/$env:GITHUB_REF_NAME" } else { $env:GITHUB_SHA }
+          $sourceUrl = "https://github.com/$env:GITHUB_REPOSITORY/archive/$ref.zip"
+          & ./fm1/build.ps1 -EchoMs $echo -AcceptToolchainFiles $accept -SourceUrl $sourceUrl
           if (!$?) { throw 'fm1/build.ps1 failed.' }
 
       - name: Collect files
@@ -107,6 +114,7 @@ jobs:
           $dist = New-Item -ItemType Directory -Force dist
           $version = if ($env:GITHUB_REF -like 'refs/tags/v*') { $env:GITHUB_REF_NAME } else { 'dev-' + $env:GITHUB_SHA.Substring(0, 7) }
           Copy-Item fm1/build/Audrey-II-FM1.fwsc (Join-Path $dist "Audrey-II-FM1-$version.fwsc")
+          Copy-Item fm1/build/Audrey-II-FM1-Workbench.html (Join-Path $dist "Audrey-II-FM1-Workbench-$version.html")
           Copy-Item lib/fm1_open/LICENSE.md (Join-Path $dist 'FM1-OPEN-LICENSE.md')
           Copy-Item lib/fm1_open/THIRD_PARTY.md (Join-Path $dist 'FM1-OPEN-THIRD_PARTY.md')
           Copy-Item LICENSE (Join-Path $dist 'AUDREY-II-LICENSE.txt')

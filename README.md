@@ -95,12 +95,18 @@ There is no MIDI control of Audrey's parameters. Audio goes out through the FM-1
 
 ## Flashing
 
-1. Download `Audrey-II-FM1-<version>.fwsc` from the [latest release](https://github.com/matheussouza9/audrey-II-fm1/releases),
-   or build it yourself (below).
-2. Open the [FM1 Workbench](https://open.m-vave.com/fm1-workbench) in Chrome or Edge and connect the FM-1 over USB.
-3. **Back up** your projects, samples and DX7 voices.
-4. Update with `Audrey-II-FM1-<version>.fwsc`, and keep the device powered while it writes.
-5. To go back, use the Workbench to install stock firmware (original V15) or FM1 Open again.
+The online FM1 Workbench can only flash the firmware built into its own page: it has no option to load a `.fwsc`
+file. So Audrey ships as a copy of the Workbench with Audrey built in.
+
+1. Download `Audrey-II-FM1-Workbench-<version>.html` from the [latest release](https://github.com/matheussouza9/audrey-II-fm1/releases),
+   or build it yourself (below). Save it and open it in Chrome or Edge.
+2. Connect the FM-1 over USB.
+3. **Back up** your projects, samples and DX7 voices (the page has the same backup tools as the online Workbench).
+4. Tick the backup confirmation, connect, and update. If the page says it found other firmware (for example
+   FM1 Open), use its forced-flash option and read the warning. Keep the device powered while it writes.
+5. To go back, use the same page's "restore original V15" button, or the online Workbench for FM1 Open.
+
+The release also has `Audrey-II-FM1-<version>.fwsc`, the bare firmware image, for reference. The Workbench can't load it.
 
 ## Building the firmware
 
@@ -123,10 +129,13 @@ git clone https://github.com/matheussouza9/audrey-II-fm1.git
 cd audrey-II-fm1
 git submodule update --init lib/fm1_open
 $env:FM1_PI32_TOOLCHAIN = 'C:\JL\pi32'
-powershell -ExecutionPolicy Bypass -File fm1\build.ps1
+powershell -ExecutionPolicy Bypass -File fm1\build.ps1 -SourceUrl https://github.com/matheussouza9/audrey-II-fm1/archive/refs/heads/main.zip
 ```
 
-The output is `fm1\build\Audrey-II-FM1.fwsc`. Flash it as described above.
+The outputs are `fm1\build\Audrey-II-FM1-Workbench.html` (flash from this, as described above) and
+`fm1\build\Audrey-II-FM1.fwsc` (the bare firmware). `-SourceUrl` is the HTTPS link to the matching source; the
+Workbench page shows it, because the firmware is GPL. Without it only the `.fwsc` is built. The page build also
+downloads WASI SDK 27 (518 MiB) on first use; set `FM1_WASI_SDK` to reuse an extracted copy.
 
 You can pass the toolchain path with `-Toolchain C:\JL\pi32` instead of setting `FM1_PI32_TOOLCHAIN`.
 
@@ -140,6 +149,9 @@ You can pass the toolchain path with `-Toolchain C:\JL\pi32` instead of setting 
 4. Runs FM1 Open's own `sdk/Build.ps1 -FirmwareOnly`. That script checks the SDK and toolchain, checks that the
    audio code sits in fast RAM, and requires at least 48 KB of RAM left for the heap.
 5. Copies the result to `fm1/build/Audrey-II-FM1.fwsc` and prints how much RAM is left.
+6. With `-SourceUrl`, builds the Workbench page with that firmware built in. It uses a second, untouched copy of
+   FM1 Open for the page and its browser simulator, because Audrey's UI replaces hardware code that doesn't build
+   for the browser. The page's simulator therefore shows the stock FM1 Open instrument, not Audrey.
 
 ### Echo length vs RAM
 

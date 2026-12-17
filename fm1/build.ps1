@@ -1,13 +1,18 @@
 # SPDX-License-Identifier: MIT
 # Builds Audrey II firmware for the M-VAVE FM-1 on top of FM1 Open (lib/fm1_open).
 #
-#   powershell -ExecutionPolicy Bypass -File fm1\build.ps1 [-Toolchain C:\JL\pi32] [-EchoMs 1000]
+#   powershell -ExecutionPolicy Bypass -File fm1\build.ps1 [-Toolchain C:\JL\pi32] [-EchoMs 1000] [-SourceUrl https://...]
 #
 # Steps: copy lib/fm1_open to fm1/build/fm1_src, overlay fm1/app and fm1/dsp
 # onto its app/ folder, patch app/board/audio.c so the audio interrupt renders
 # Audrey instead of the stock instrument, then run FM1 Open's own
 # sdk/Build.ps1 -FirmwareOnly (which verifies the SDK, toolchain, SRAM
 # placement and heap). Output: fm1/build/Audrey-II-FM1.fwsc
+#
+# The online FM1 Workbench cannot load a .fwsc file: it only flashes the firmware
+# built into the page. With -SourceUrl (or FM1_SOURCE_URL) the script also builds a
+# standalone Workbench page with Audrey embedded: fm1/build/Audrey-II-FM1-Workbench.html.
+# That page is the one to flash from. The source URL is shown on the page (GPL).
 #
 # Requires Windows x64 and JieLi toolchain 2.5.3 (see lib/fm1_open/README.md).
 [CmdletBinding()]
@@ -18,7 +23,11 @@ param(
     # Toolchain files (as listed in sdk/manifest.json, e.g. bin/clang.exe) to accept
     # even though their checksums differ from the ones FM1 Open pins. JieLi's current
     # 2.5.3 download ships rebuilt executables; every other file is still checked.
-    [string[]]$AcceptToolchainFiles = @()
+    [string[]]$AcceptToolchainFiles = @(),
+    # HTTPS URL of the matching source archive. When set, also builds the standalone
+    # Workbench page that has this firmware built in (needs WASI SDK 27, ~518 MiB, or
+    # FM1_WASI_SDK pointing at an extracted copy).
+    [string]$SourceUrl = $env:FM1_SOURCE_URL
 )
 $ErrorActionPreference = 'Stop'
 
@@ -112,4 +121,48 @@ if (Test-Path -LiteralPath $report) {
     Write-Host ("The echo cap could grow by about {0} ms: fm1\build.ps1 -EchoMs <current + {0}>" -f $extraMs)
 }
 Write-Host "Firmware: $out"
-Write-Host 'Flash it with the FM1 Workbench (https://open.m-vave.com/fm1-workbench). Back up first.'
+
+# 7. Standalone Workbench page with this firmware built in. FM1 Open's own
+#    -Package mode would also compile the browser simulator from the overlaid
+#    sources, and Audrey's UI (hardware calls) does not build for the browser. So
+#    the page is built from an untouched copy of FM1 Open (stock simulator), with
+#    Audrey's firmware and build identity supplied the way sdk/Build.ps1 does.
+if ($SourceUrl) {
+    $webSrc = Join-Path $work 'fm1_web'
+    if (Test-Path -LiteralPath $webSrc) { Remove-Item -LiteralPath $webSrc -Recurse -Force }
+    New-Item -ItemType Directory -Force -Path $webSrc | Out-Null
+    Get-ChildItem -LiteralPath $upstream -Force | Where-Object { $_.Name -notin @('.git', 'build') } |
+        ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $webSrc -Recurse -Force }
+
+    function Hash([string]$file) { (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant() }
+    $identity = Get-Content -LiteralPath (Join-Path $src 'build/dx7/build-identity.json') -Raw | ConvertFrom-Json
+    $versionH = [IO.File]::ReadAllText((Join-Path $src 'app/version.h'))
+    $release = [regex]::Match($versionH, '(?m)^#define FM1_RELEASE_VERSION "(V\d+)"').Groups[1].Value
+    $product = [regex]::Match($versionH, '(?m)^#define FM1_UPDATE_PRODUCT "(FM-1_8\d{6})"').Groups[1].Value
+    if (!$release -or !$product -or $identity.release_version -cne $release) { throw 'Cannot read the firmware version from app/version.h.' }
+
+    # Original V15 recovery image, pinned by FM1 Open.
+    $stockFile = Join-Path $src 'sdk/firmware/FM-1_015.fwsc'
+    $stockHash = 'db1642b2b6fa5c2cccb11ffd13878068bb28601678d3644049f99dc40e7edb8a'
+    if (!(Test-Path -LiteralPath $stockFile) -or (Hash $stockFile) -cne $stockHash) { throw 'The original V15 recovery firmware is missing or invalid.' }
+    $stockBytes = [IO.File]::ReadAllBytes($stockFile)
+    $stock = [ordered]@{schema=1;kind='stock';product='FM-1_015';profile='M-VAVE Original V15';family=7;release_version='V15';
+        build_id=$stockHash;sha256=$stockHash;bytes=$stockBytes.Length;
+        loader_sha256='ef1f2db89b011fa53e71df363f0122de0ea896618c53fb53e8da676322004541';data=[Convert]::ToBase64String($stockBytes)}
+    $fwBytes = [IO.File]::ReadAllBytes($built)
+    $package = [ordered]@{schema=1; product=$product; profile='dx7'; family=7; release_version=$release;
+        build_id=$identity.build_id; sha256=(Hash $built); bytes=$fwBytes.Length;
+        loader_sha256=(Hash (Join-Path $src 'sdk/tools/pack/ota.bin')); hardware_validated=$false;
+        data=[Convert]::ToBase64String($fwBytes); stock=$stock} | ConvertTo-Json -Depth 4 -Compress
+
+    # Run in-process: the JSON is about 1 MB, too long for a command line.
+    $page = & (Join-Path $webSrc 'tools/Build-Web.ps1') -PackageJson $package -SourceUrl $SourceUrl
+    $pageFile = Join-Path $webSrc 'build/official-web/FM1-Official-Open-Source.html'
+    if (!(Test-Path -LiteralPath $pageFile)) { throw "Workbench build finished but $pageFile is missing." }
+    $pageOut = Join-Path $work 'Audrey-II-FM1-Workbench.html'
+    Copy-Item -LiteralPath $pageFile -Destination $pageOut -Force
+    Write-Host "Workbench with Audrey built in: $pageOut"
+    Write-Host 'Open that page in Chrome or Edge, connect the FM-1 over USB and flash from it. Back up first.'
+} else {
+    Write-Host 'No -SourceUrl: built the .fwsc only. The online FM1 Workbench cannot load it; pass -SourceUrl to build the flashing page.'
+}
