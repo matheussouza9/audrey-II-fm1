@@ -97,13 +97,11 @@ There is no MIDI control of Audrey's parameters. Audio goes out through the FM-1
 
 **Open the loader page: https://matheussouza9.github.io/audrey-II-fm1/** (the latest tagged release).
 
-The online FM1 Workbench can only flash the firmware built into its own page: it has no option to load a `.fwsc`
-file. So Audrey ships with its own loader page, `Audrey-II-FM1-Loader-<version>.html`. It uses FM1 Open's flashing
-code with Audrey's firmware (and the original V15, for going back) inside the file. There is nothing to choose:
-the page flashes exactly the build it came with.
+The online FM1 Workbench can only flash the firmware built into its own page, so Audrey has its own loader page. It
+uses FM1 Open's flashing code with Audrey's firmware (and the original V15, for going back) built in. There is nothing
+to choose: the page flashes exactly the build it came with. Nothing to download.
 
-1. Download `Audrey-II-FM1-Loader-<version>.html` from the [latest release](https://github.com/matheussouza9/audrey-II-fm1/releases),
-   or build it yourself (below). Save it and open it in Chrome or Edge.
+1. Open the [loader page](https://matheussouza9.github.io/audrey-II-fm1/) in Chrome or Edge.
 2. Connect the FM-1 over USB.
 3. **Back up** your projects, samples and DX7 voices in the [online FM1 Workbench](https://open.m-vave.com/fm1-workbench)
    first. The loader page doesn't have backup tools.
@@ -124,9 +122,7 @@ The release also has `Audrey-II-FM1-<version>.fwsc`, the bare firmware image, fo
   [JieLi's toolchain page](https://doc.zh-jieli.com/Tools/zh-cn/dev_tools/dev_env/jl_toolchain.html).
 - Git, to fetch the FM1 Open submodule.
 
-Every push of a `v*` tag builds the firmware on GitHub Actions ([`build.yml`](.github/workflows/build.yml)), tests it
-in the emulator on both FM-1 flash chips, and only then publishes it as a pre-release. You can also run that workflow by hand from the Actions tab. To build on your own
-Windows machine:
+To build on your own Windows machine:
 
 ### Build
 

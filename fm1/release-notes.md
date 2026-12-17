@@ -7,8 +7,7 @@
 
 ## Install
 
-See [Flashing in the README](https://github.com/matheussouza9/audrey-II-fm1#flashing). Download
-`Audrey-II-FM1-Loader-<version>.html` below and open it in Chrome or Edge.
+See [Flashing in the README](https://github.com/matheussouza9/audrey-II-fm1#flashing).
 
 ## Files
 
