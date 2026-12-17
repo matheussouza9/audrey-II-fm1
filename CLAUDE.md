@@ -77,6 +77,15 @@ mkdir -p work; ~/.cache/fm1-chiptest/bin/fm1-emu-0.5.1-linux-x86_64/fm1-live --f
 `FM1_BENCH_KEYS='T:PLAY,T:e0:+3'` scripts button and encoder input at given times.
 Run it in a scratch directory and open the PNG.
 
+## The loader page cannot tell which flash chip is fitted
+
+FM1 Open's update protocol (`sdk/WebUpdate.js`) only returns an identity string
+(`FM-1_015`, `FM-1_8xxxxxx`, `ota-...`); there is no flash-chip ID query, so the
+page cannot block "an unsupported chip". Adafruit's flasher asks the user instead
+("Newer flash chip" switch). The user decided on 2026-12-17 not to add a chip
+check or picker to the loader page. The vendor OTA loader's support for the
+UC25HQ80 is unverified; chiptest only covers the running firmware.
+
 ## Workflow
 
 - The user's login shell is fish: write loops as `for ...; ...; end`.
