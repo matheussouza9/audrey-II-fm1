@@ -173,6 +173,10 @@ int main(int argc, char **argv)
     next.encoders[4] = 1; poll(1); /* K3 does nothing while the debug page is up */
     expect("K3 ignored in debug", audrey_synth_get(AUDREY_FEEDBACK_BODY), body);
     press(7);
+    dump(dir, "ui_about");
+    next.encoders[4] = 1; poll(1);
+    expect("K3 ignored in about", audrey_synth_get(AUDREY_FEEDBACK_BODY), body);
+    press(7);
     next.encoders[4] = 1; poll(1);
     expect("K3 back after debug", audrey_synth_get(AUDREY_FEEDBACK_BODY), body + 0.01f);
 

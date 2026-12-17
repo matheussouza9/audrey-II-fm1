@@ -16,7 +16,7 @@
  *   E1         : previous / next page
  *   FX         : next page             PLAY : toggle !! (half-time echo)
  *   OCT- / OCT+: keyboard octave       GLO (hold): fine adjust
- *   GLO (tap)  : debug page (audio load); tap again to leave
+ *   GLO (tap)  : debug page (audio load), then about page, then back
  *   HOME (hold) + knob: reset that parameter to its power-up value
  *   Keys       : set string pitch chromatically
  *   MASTER pot : FM-1 master volume (unchanged SDK behaviour)
@@ -384,7 +384,8 @@ static struct {
     unsigned handlers;                          /* parameter recomputes in the window */
     unsigned check;                             /* changes when any figure changes */
 } dbg;
-static uint8_t debug_view, glo_used;
+enum { VIEW_PANEL, VIEW_DEBUG, VIEW_ABOUT };
+static uint8_t view, glo_used; /* view: VIEW_* */
 static unsigned battery_raw;   /* smoothed ADC, 0..1023 */
 static int battery_seen;
 static uint32_t previous_glo;
@@ -489,6 +490,28 @@ static void draw_debug(void)
     text(6, y, s, 1, WHITE);
 }
 
+/* About page: who made what. The font has no commas or brackets. */
+static void draw_about(void)
+{
+    char s[24];
+    int y = 36;
+    strcpy(s, "FM-1 PORT ");
+    append(s, AUDREY_VERSION);
+    text(6, y, s, 1, WHITE); y += 14;
+    text(6, y, "BUILT ON FM1 OPEN BY M-VAVE", 1, DIM); y += 20;
+    text(6, y, "AUDREY II", 1, GOLD); y += 12;
+    text(6, y, "NICK DONALDSON", 1, WHITE); y += 10;
+    text(6, y, "  CONCEPT AND FIRMWARE", 1, DIM); y += 12;
+    text(6, y, "ROEY TSEMAH", 1, WHITE); y += 10;
+    text(6, y, "  VISUAL AND HARDWARE DESIGN", 1, DIM); y += 20;
+    text(6, y, "REVERB", 1, GOLD); y += 12;
+    text(6, y, "SEAN COSTELLO VIA DAISYSP", 1, DIM); y += 20;
+    text(6, y, "LICENSE", 1, GOLD); y += 12;
+    text(6, y, "MIT ENGINE   GPL-3.0 PANEL UI", 1, DIM); y += 20;
+    text(6, y, "GITHUB.COM/MATHEUSSOUZA9/", 1, GOLD); y += 10;
+    text(6, y, "AUDREY-II-FM1", 1, GOLD);
+}
+
 static void draw_screen(void)
 {
     char s[24];
@@ -498,13 +521,15 @@ static void draw_screen(void)
     /* Header: name, page title and page dots */
     text(6, 5, "AUDREY II", 2, GOLD);
     text(6 + (int)text_width("AUDREY II", 2) + 6, 12, AUDREY_VERSION, 1, DIM); /* small, on the title's baseline */
-    text_right((int)FM1_SCREEN_WIDTH - 6, 5, debug_view ? "DEBUG" : pages[page].title, 1, WHITE);
-    for (unsigned p = 0; p < PAGE_COUNT && !debug_view; ++p)
+    text_right((int)FM1_SCREEN_WIDTH - 6, 5, view == VIEW_DEBUG ? "DEBUG" : (view == VIEW_ABOUT ? "ABOUT" : pages[page].title), 1, WHITE);
+    for (unsigned p = 0; p < PAGE_COUNT && view == VIEW_PANEL; ++p)
         fill((int)FM1_SCREEN_WIDTH - 10 - (int)(PAGE_COUNT - 1 - p) * 9, 16, 4, 4, p == page ? GOLD : TRACK);
     fill(0, HEADER_LINE, FM1_SCREEN_WIDTH, 1, DIM);
 
-    if (debug_view) {
+    if (view == VIEW_DEBUG) {
         draw_debug();
+    } else if (view == VIEW_ABOUT) {
+        draw_about();
     } else {
     /* Focus area: the vortex always shows feedback; the knob is the last one turned. */
     draw_vortex(FOCUS_CX, FOCUS_CY, 31, 3, VORTEX_RINGS, shown_lit, FOCUS_Y0, FOCUS_Y1);
@@ -677,7 +702,7 @@ void groove_screen_init(void)
     focus = AUDREY_FEEDBACK_GAIN;
     octave = -2; /* keys F3..G5 -> F1..G3, around Audrey's default E2 */
     previous_buttons = previous_keys = previous_glo = 0;
-    debug_view = glo_used = 0;
+    view = VIEW_PANEL; glo_used = 0;
     battery_seen = 0;
     lit_key = -1;
     notice = NULL;
@@ -716,7 +741,7 @@ void groove_screen_control(void)
         battery_seen = 1;
         if (battery_raw != old) {
             mark_footer();
-            if (debug_view) mark(FOCUS_Y0, FOOTER_LINE - FOCUS_Y0);
+            if (view == VIEW_DEBUG) mark(FOCUS_Y0, FOOTER_LINE - FOCUS_Y0);
         }
     }
 
@@ -737,11 +762,11 @@ void groove_screen_control(void)
         if (moved) glo_used = 1;
     }
     if ((previous_glo & ~c.buttons & BUTTON(GLO)) && !glo_used) {
-        debug_view = !debug_view;
+        view = (uint8_t)((view + 1U) % 3U);
         mark_all();
     }
     previous_glo = c.buttons;
-    const int in_debug = debug_view;
+    const int in_debug = view != VIEW_PANEL;
 
     /* Pages: FX steps forward, E1 steps either way. */
     if (!in_debug && (pressed & BUTTON(FX))) set_page((page + 1U) % PAGE_COUNT);
@@ -807,7 +832,7 @@ void groove_screen_control(void)
             cpu_avg = avg;
             xruns = x;
             mark_footer();
-            if (debug_view) mark(FOCUS_Y0, FOOTER_LINE - FOCUS_Y0);
+            if (view == VIEW_DEBUG) mark(FOCUS_Y0, FOOTER_LINE - FOCUS_Y0);
         }
     }
     if (notice && (int32_t)(now - notice_until) >= 0) {
