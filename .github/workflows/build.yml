@@ -36,6 +36,12 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  # Heap left in RAM0 after linking. The vendor radio code needs ~96 KB at run
+  # time (the emulator resets forever at 94.2 KB, boots at 98.6 KB; see
+  # CLAUDE.md). Keep in step with $safeHeap in fm1/build.ps1.
+  MIN_HEAP_BYTES: "100000"
+
 jobs:
   build:
     runs-on: windows-latest
@@ -84,6 +90,19 @@ jobs:
           if (Test-Path $report) { Copy-Item $report (Join-Path $dist 'firmware-report.json') }
           Get-ChildItem $dist | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name } |
             Tee-Object -FilePath (Join-Path $dist 'SHA256SUMS.txt')
+
+      # Independent of build.ps1: fails if the report is missing or the heap is short.
+      - name: Check the heap left
+        shell: pwsh
+        run: |
+          $report = 'dist/firmware-report.json'
+          if (!(Test-Path $report)) { throw "$report is missing, so the heap left cannot be checked." }
+          $heap = [long](Get-Content $report -Raw | ConvertFrom-Json).runtime_heap_bytes
+          $min = [long]$env:MIN_HEAP_BYTES
+          $line = "Heap left: $heap bytes (minimum $min, margin $($heap - $min))."
+          Write-Host $line
+          "### Heap left`n$line" | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+          if ($heap -lt $min) { throw "Only $heap bytes of heap are left; the firmware needs at least $min to boot." }
 
       # Link maps (address -> function), for reading emulator traces such as the PC histogram.
       - name: Keep the link map
@@ -211,6 +230,12 @@ jobs:
         with:
           name: Audrey-II-FM1
           path: dist
+      # The report in the artifact being published, checked again on its own.
+      - name: Refuse a build with too little heap
+        run: |
+          heap=$(jq -er '.runtime_heap_bytes' dist/firmware-report.json) || { echo "dist/firmware-report.json is missing or has no heap figure"; exit 1; }
+          echo "Heap left: $heap bytes (minimum $MIN_HEAP_BYTES)"
+          [ "$heap" -ge "$MIN_HEAP_BYTES" ] || { echo "Only $heap bytes of heap left; refusing to release."; exit 1; }
       - name: Publish the pre-release
         env:
           GH_TOKEN: ${{ github.token }}
