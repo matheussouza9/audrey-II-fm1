@@ -15,6 +15,10 @@ on:
       echo_ms:
         description: Echo length cap in ms (0 = the default in fm1/dsp/audrey_config.h)
         default: "0"
+      stock_control:
+        description: Also build stock FM1 Open V14 (no Audrey changes) as a control for emulator tests
+        type: boolean
+        default: false
   push:
     tags: ["v*"]
 
@@ -142,6 +146,24 @@ jobs:
         with:
           name: pages-site
           path: pages/
+
+      # After the files above are collected: the stock build overwrites fm1/build/fm1_src.
+      - name: Build stock FM1 Open (control)
+        if: github.event_name == 'workflow_dispatch' && inputs.stock_control
+        shell: pwsh
+        run: |
+          $accept = @($env:FM1_ACCEPT_TOOLCHAIN_FILES -split ',' | Where-Object { $_ })
+          & ./fm1/build.ps1 -Stock -AcceptToolchainFiles $accept
+          if (!$?) { throw 'Stock build failed.' }
+          New-Item -ItemType Directory -Force control | Out-Null
+          Copy-Item fm1/build/FM1-Open-stock.fwsc control/FM1-Open-V14-stock.fwsc
+          (Get-FileHash control/FM1-Open-V14-stock.fwsc -Algorithm SHA256).Hash.ToLower() + '  FM1-Open-V14-stock.fwsc' | Set-Content control/SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && inputs.stock_control
+        with:
+          name: FM1-Open-stock-control
+          path: control/
 
       - name: Publish pre-release
         if: startsWith(github.ref, 'refs/tags/v')
