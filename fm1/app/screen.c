@@ -16,7 +16,8 @@
  *   E1         : previous / next page
  *   FX         : next page             PLAY : toggle !! (half-time echo)
  *   OCT- / OCT+: keyboard octave       GLO (hold): fine adjust
- *   GLO (tap)  : debug page (audio load), then about page, then back
+ *   GLO (tap)  : global menu (DEBUG, ABOUT pages, chosen with E1 or FX like the
+ *                main pages); tap again to leave
  *   HOME (hold) + knob: reset that parameter to its power-up value
  *   Keys       : set string pitch chromatically
  *   MASTER pot : FM-1 master volume (unchanged SDK behaviour)
@@ -385,7 +386,8 @@ static struct {
     unsigned check;                             /* changes when any figure changes */
 } dbg;
 enum { VIEW_PANEL, VIEW_DEBUG, VIEW_ABOUT };
-static uint8_t view, glo_used; /* view: VIEW_* */
+static uint8_t view, glo_used;           /* view: VIEW_* */
+static uint8_t global_page = VIEW_DEBUG; /* last global page shown */
 static unsigned battery_raw;   /* smoothed ADC, 0..1023 */
 static int battery_seen;
 static uint32_t previous_glo;
@@ -523,8 +525,12 @@ static void draw_screen(void)
     text(6, 5, "AUDREY II", 2, GOLD);
     text(6 + (int)text_width("AUDREY II", 2) + 6, 12, AUDREY_VERSION, 1, DIM); /* small, on the title's baseline */
     text_right((int)FM1_SCREEN_WIDTH - 6, 5, view == VIEW_DEBUG ? "DEBUG" : (view == VIEW_ABOUT ? "ABOUT" : pages[page].title), 1, WHITE);
-    for (unsigned p = 0; p < PAGE_COUNT && view == VIEW_PANEL; ++p)
-        fill((int)FM1_SCREEN_WIDTH - 10 - (int)(PAGE_COUNT - 1 - p) * 9, 16, 4, 4, p == page ? GOLD : TRACK);
+    {
+        const unsigned count = view == VIEW_PANEL ? (unsigned)PAGE_COUNT : 2U;
+        const unsigned now_at = view == VIEW_PANEL ? page : (unsigned)view - VIEW_DEBUG;
+        for (unsigned p = 0; p < count; ++p)
+            fill((int)FM1_SCREEN_WIDTH - 10 - (int)(count - 1 - p) * 9, 16, 4, 4, p == now_at ? GOLD : TRACK);
+    }
     fill(0, HEADER_LINE, FM1_SCREEN_WIDTH, 1, DIM);
 
     if (view == VIEW_DEBUG) {
@@ -703,7 +709,7 @@ void groove_screen_init(void)
     focus = AUDREY_FEEDBACK_GAIN;
     octave = -2; /* keys F3..G5 -> F1..G3, around Audrey's default E2 */
     previous_buttons = previous_keys = previous_glo = 0;
-    view = VIEW_PANEL; glo_used = 0;
+    view = VIEW_PANEL; global_page = VIEW_DEBUG; glo_used = 0;
     battery_seen = 0;
     lit_key = -1;
     notice = NULL;
@@ -763,13 +769,22 @@ void groove_screen_control(void)
         if (moved) glo_used = 1;
     }
     if ((previous_glo & ~c.buttons & BUTTON(GLO)) && !glo_used) {
-        view = (uint8_t)((view + 1U) % 3U);
+        if (view == VIEW_PANEL) {
+            view = global_page;
+        } else {
+            global_page = view;
+            view = VIEW_PANEL;
+        }
         mark_all();
     }
     previous_glo = c.buttons;
     const int in_debug = view != VIEW_PANEL;
 
     /* Pages: FX steps forward, E1 steps either way. */
+    if (in_debug && ((pressed & BUTTON(FX)) || c.encoders[ENC_E1])) {
+        view = view == VIEW_DEBUG ? VIEW_ABOUT : VIEW_DEBUG; /* two pages: either direction */
+        mark_all();
+    }
     if (!in_debug && (pressed & BUTTON(FX))) set_page((page + 1U) % PAGE_COUNT);
     if (!in_debug && c.encoders[ENC_E1]) {
         int step = c.encoders[ENC_E1] > 0 ? 1 : -1;
