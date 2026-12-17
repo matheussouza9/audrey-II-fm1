@@ -1,96 +1,242 @@
-# Audrey II
+# Audrey II for the M-VAVE FM-1
 
-Audrey II is a droning horroscape generator instrument for the Daisy Seed + SynthUX Simple platform
-based on simple physical modeling principles.
+Audrey II is a droning horroscape generator built on simple physical-modelling principles. This fork runs it on
+the **M-VAVE FM-1** pocket synth, on top of [FM1 Open](https://github.com/m-vave/fm1_open), the open firmware
+M-VAVE published in October 2026.
 
-# Latest Firmware
-https://github.com/Synthux-Academy/Audrey-II/releases/latest/download/Audrey-II.bin
+FM1 Open keeps handling USB, MIDI, Bluetooth, the LCD and the Workbench updater. Audrey takes over the audio
+interrupt, the panel and the screen. The original Audrey II, for the Daisy Seed and Synthux Simple, is
+[Synthux-Academy/Audrey-II](https://github.com/Synthux-Academy/Audrey-II).
 
-<img src="https://github.com/user-attachments/assets/cb0d2e1b-73fd-4222-9e5a-a908479afa71" width="700">
+> **Status: untested on hardware.** The sound engine has been checked on a computer against the original Daisy
+> engine, and the panel code against a simulated FM-1 (see [Testing](#testing)). The firmware itself has not been
+> built with the JieLi toolchain or run on a real FM-1 yet. **Back up your FM-1 in the Workbench before flashing.**
 
-
+<img src="doc/img/fm1/ui-loop.png" width="240" alt="LOOP page"> <img src="doc/img/fm1/ui-echo.png" width="240" alt="ECHO page">
 
 _The vortex beckons you. With trembling fingers, you ever so gently turn the mysterious knob within.
 Gently, at first, the engine stirs and the arcane beast within awakens. Your pulse quickens.
 It wants more. As you turn the knob further, a chilling draft fills the room. The tone swells.
 You attempt to appease it with the other controls, but its cries merely evolve into something new,
- equally terrifying and beautiful. A tear rolls down your cheek. The prophecy is fulfilled._
+equally terrifying and beautiful. A tear rolls down your cheek. The prophecy is fulfilled._
 
-## Overview
+## Contents
 
-At the core of Audrey II is a [Karplus Strong](https://en.wikipedia.org/wiki/Karplus%E2%80%93Strong_string_synthesis)
-string model, one of simplest  possible string-waveguide physical modeling implementations.
+- [How it sounds](#how-it-sounds)
+- [Controls](#controls)
+- [Flashing](#flashing)
+- [Building the firmware](#building-the-firmware)
+- [Testing](#testing)
+- [How the port works](#how-the-port-works)
+- [Hardware checklist](#hardware-checklist)
+- [Repository layout](#repository-layout)
+- [Credits and license](#credits-and-license)
 
-The output tap of the string model feeds into a soft-clipping distortion, then a reverb,
-then into fairly gentle linear lowpass and highpass EQ filters, and then finally into a
-longer delay line (aka "body") before being fed back into the string model.
+## How it sounds
 
-Rather than the typical noise burst or other excitation signals used in "realistic" K-S
-models, Audrey-II simply feeds the string a constant stream of inaudible white noise.
-As a result, no sound is produced by the instrument until the outer feedback gain is increased
-(the big knob with all the circles around it).
+At the core of Audrey II is a [Karplus-Strong](https://en.wikipedia.org/wiki/Karplus%E2%80%93Strong_string_synthesis)
+string, one of the simplest string-waveguide physical models.
 
-This causes the aforementioned feedback loop to activate and a signal begins to build. The
-rough fundamental pitch of the sound is determined by the K-S string delay line length
-("frequency") and the overtones which resonate and the overall timbre of the sound is
-determined by the rest of the controls in the outer feedback loop.
+The string's output goes through a soft-clipping distortion, then gentle lowpass and highpass filters, then a
+reverb, and finally a longer delay line (the "body"). The body feeds back into the string.
 
-Finally, the output of this section goes through a tape-like delay with a fairly long
-maximum delay time and a feedback control designed to deliberately produce infinitely
-growing/saturating feedback, for creative distorted warping and warbling possibilities.
+Instead of the usual noise burst used to pluck a Karplus-Strong string, Audrey feeds it a constant stream of
+inaudible white noise. So the instrument is silent until you raise the outer **feedback gain**. Then the loop
+wakes up and a sound starts to build:
 
-## Simple Kit Build Guide
-### Click the image below to watch the video tutorial:
-[![YouTube Video](https://github.com/user-attachments/assets/f166ee74-0fbe-42b5-8a94-da846e82e30a)](https://youtu.be/icYm5FpZtrU)
-https://youtu.be/icYm5FpZtrU
+- the string length (**pitch**) sets the rough fundamental;
+- everything else in the loop decides which overtones resonate and how the drone evolves.
 
+The loop's output then goes through a tape-style echo whose feedback is meant to run away into endless,
+saturating, warping repeats. A limiter sits at the very end.
 
-### [🛠️ Build Guide](https://www.notion.so/tsemah/Audrey-II-Assembly-Tutorial-1736331933b8809f8412f94f634622a5?pvs=4)
+## Controls
 
-### Optional: Stereo I/O Mod
-Audrey II can take external audio input with a small hardware mod. See [doc/stereo-io-mod.md](doc/stereo-io-mod.md).
+Audrey powers up silent. Turn **MAIN** (feedback gain) up to wake it.
 
-### M-VAVE FM-1 port
-Audrey II also runs on the M-VAVE FM-1 pocket synth, built on M-VAVE's open-source FM1 Open firmware. It has the
-same engine and parameters, a 1 s echo (the FM-1 has far less RAM), and the controls are spread over encoders,
-keys and an LCD. See [fm1/README.md](fm1/README.md) for controls, building and flashing.
+The seven encoders have two pages. **FX** switches between them.
 
-## Flashing the Daisy Seed
+| Encoder | **LOOP** page | **ECHO** page |
+|---|---|---|
+| MAIN | Feedback gain (the "big knob") | – |
+| E1 | Pitch (string frequency) | – |
+| E2 | Body (feedback delay length) | – |
+| K1 | Lowpass | Echo send |
+| K2 | Highpass | Echo time |
+| K3 | Reverb mix | Echo feedback |
+| K4 | Reverb decay | Output level (into the limiter) |
 
-The easiest way to program an assembled Audrey II is with a pre-built binary file.
-This does not require setting up the toolchain or compiling any code.
+| Button / control | Action |
+|---|---|
+| **FX** | Switch page (LED on = ECHO page) |
+| **PLAY** | Half-time echo (LED on = halved) |
+| **OCT− / OCT+** | Keyboard octave, −3 to 0. The default is −2, so the keys span F1 to G3 |
+| Note keys | Set the string pitch chromatically. It glides, like turning the pitch encoder |
+| **GLO** (hold) | Fine adjustment while turning an encoder |
+| **HOME** (hold) + turn | Reset that parameter to its power-up value |
+| MASTER pot | FM-1 master volume |
 
-1. Download the [latest `.bin` file](https://github.com/Synthux-Academy/Audrey-II/releases/latest/download/Audrey-II.bin).
-2. Go to the [Daisy Web Programmer](https://electro-smith.github.io/Programmer/) in Google Chrome
-3. Connect the Daisy Seed to your computer with a USB cable (double check that the cable you use actually carries data, not just power)
-4. Follow the Help instructions at the top to put the Daisy Seed into bootloader mode and connect it to the web programmer
-5. In the section labeled "Or select a file from your computer..." click "Browse" and open the `.bin` file you downloaded in step 1
-6. At the bottom click "Program" and wait for the process to complete
+The screen shows every value on the current page. The footer shows the echo mode, the keyboard octave and the
+**peak audio CPU** (as a % of one 128-sample block). **AUDIO OVERLOAD** appears if the audio interrupt ever
+misses its deadline.
 
-## Firmware Hacking
+Encoder names follow FM1 Open's numbering (`encoders[0..6]`), and their physical positions haven't been checked
+on hardware yet. If a knob turns out to sit somewhere unexpected, change the `encoder` column of the `page_loop`
+and `page_echo` tables in [`fm1/app/screen.c`](fm1/app/screen.c).
 
-1. Install the [Daisy Toolchain](https://github.com/electro-smith/DaisyWiki/wiki/1.-Setting-Up-Your-Development-Environment#1-install-the-toolchain) for your operating system
-2. Clone this repository and its submodules
-3. Open the repository folder in VScode
-4. Run the "build_all" task (see: [VSCode tasks](https://code.visualstudio.com/Docs/editor/tasks)). You only have to build_all once to ensure the libraries are built, after that you can do just "build"
-5. After a successful build you can flash the Seed using the "program" or "program-dfu" task depending on whether you're using an STLink or DFU over USB
+There is no MIDI control of Audrey's parameters. Audio goes out through the FM-1's normal output path, including USB audio.
 
-Or if you don't want to use VSCode, you can run standard gnu `make` in the root of `lib/libDaisy`,
-`lib/DaisySp` and finally in the repository root. Then you can use `make program` or
-`make program-dfu` to flash the built binary.
+## Flashing
 
-## Credits
-See [CREDITS.md](https://github.com/Synthux-Academy/Audrey-II/blob/main/CREDITS.md)
+1. Build the firmware (below) or download a `.fwsc` from this repo's releases, if one has been published.
+2. Open the [FM1 Workbench](https://open.m-vave.com/fm1-workbench) in Chrome or Edge and connect the FM-1 over USB.
+3. **Back up** your projects, samples and DX7 voices.
+4. Update with `Audrey-II-FM1.fwsc`, and keep the device powered while it writes.
+5. To go back, use the Workbench to install stock firmware (original V15) or FM1 Open again.
 
-## License
+## Building the firmware
 
-This project is licensed under the MIT License. See `LICENSE` for details.
+### Requirements
 
-This project uses code from DaisySP, libDaisy, RtMidi, and RtAudio which are all
-also licensed under the MIT license. The relevant license documentation and
-source code for these can be found in `lib/` as git submodules.
+- **Windows x64** with PowerShell. FM1 Open's build only runs on Windows.
+- **JieLi PI32v2 toolchain 2.5.3** (clang 4.0.1 r3), with `bin\clang.exe` in its folder, normally installed at
+  `C:\JL\pi32`. Download it from
+  [JieLi's toolchain page](https://doc.zh-jieli.com/Tools/zh-cn/dev_tools/dev_env/jl_toolchain.html).
+- Git, to fetch the FM1 Open submodule.
 
-The FM-1 port links against M-VAVE's FM1 Open (`lib/fm1_open`), which is licensed
-under GPL-3.0 with an SDK linking exception, plus a binary SDK under separate terms.
-The FM-1 app files in `fm1/app` and the FM-1 firmware binary follow those terms;
-see [fm1/README.md](fm1/README.md#licensing).
+### Build
+
+```powershell
+git clone https://github.com/matheussouza9/audrey-II-fm1.git
+cd audrey-II-fm1
+git submodule update --init lib/fm1_open
+$env:FM1_PI32_TOOLCHAIN = 'C:\JL\pi32'
+powershell -ExecutionPolicy Bypass -File fm1\build.ps1
+```
+
+The output is `fm1\build\Audrey-II-FM1.fwsc`. Flash it as described above.
+
+You can pass the toolchain path with `-Toolchain C:\JL\pi32` instead of setting `FM1_PI32_TOOLCHAIN`.
+
+### What `build.ps1` does
+
+1. Copies `lib/fm1_open` to `fm1/build/fm1_src`. The submodule itself is never modified.
+2. Copies [`fm1/app`](fm1/app) and [`fm1/dsp`](fm1/dsp) into that copy's `app/` folder. Audrey's `screen.c`
+   replaces the stock UI.
+3. Makes three edits to `app/board/audio.c` so the audio interrupt calls `audrey_render()` instead of the stock
+   instrument. The build stops if any edit doesn't match exactly once, for example after an FM1 Open update.
+4. Runs FM1 Open's own `sdk/Build.ps1 -FirmwareOnly`. That script checks the SDK and toolchain, checks that the
+   audio code sits in fast RAM, and requires at least 48 KB of RAM left for the heap.
+5. Copies the result to `fm1/build/Audrey-II-FM1.fwsc` and prints how much RAM is left.
+
+### Echo length vs RAM
+
+The FM-1 has about 511 KB of RAM, shared with FM1 Open. The echo defaults to **1 second**, based on an estimate
+of how much RAM the SDK uses. The real number is only known after linking, so the build ends by printing the
+spare heap and how many more milliseconds of echo would fit. To change the echo length:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File fm1\build.ps1 -EchoMs 1400
+```
+
+Each extra 100 ms of stereo echo costs 8.8 KB. If the link fails with *"FM1 runtime heap is … bytes"*, lower
+`-EchoMs`.
+
+## Testing
+
+The sound engine and the panel code can be tested on Linux or macOS, with no FM-1 and no JieLi toolchain. You need
+gcc/g++, make and Python 3.
+
+```sh
+git submodule update --init lib/DaisySP lib/fm1_open
+make -C fm1/host test
+make -C fm1/host sanitize
+```
+
+| Test | What it checks |
+|---|---|
+| `test_math` | The FM-1 SDK has no `sinf`/`powf`, so the port has its own math. Checked against the C library, within 1e-6. |
+| `test_modules` | Each ported module against the original Daisy C++ class, on the same input. The string and filters match to float rounding and the reverb to about −100 dB. The echo differs on purpose, because it runs at half rate. |
+| `render_wav` + `ref_render` + `compare.py` | Seven presets rendered through the port and through the **original Daisy engine** (`Source/` + DaisySP). Audrey is chaotic, so the two renders drift apart sample by sample and are compared statistically: loudness within 1 dB, brightness (spectral centroid) within 10%, and silence at zero feedback. The WAVs are kept in `fm1/host/build/wav` for listening. |
+| `ui_sim` | Drives `fm1/app/screen.c` through a simulated FM-1 (encoders, keys, buttons), checks the engine receives the right values, and saves screenshots of the LCD. |
+| `sanitize` | Runs the port under AddressSanitizer and UndefinedBehaviorSanitizer. |
+
+## How the port works
+
+FM1 Open's audio interrupt (`app/board/audio.c`) is open source. Every 128 samples it asks the closed M-VAVE
+instrument for a block of audio. The build changes that one call so Audrey renders instead. Everything else in
+FM1 Open (USB, MIDI, the master volume, the LCD driver, the Workbench updater) stays as it is.
+
+The FM-1 forces some changes compared with the original Daisy hardware:
+
+| | Daisy Seed (original) | FM-1 (this fork) |
+|---|---|---|
+| CPU / RAM | STM32H750, 64 MB SDRAM | JieLi AC791N, ~511 KB RAM shared with FM1 Open |
+| Language | C++ with libDaisy/DaisySP | C (FM1 Open's build only compiles C), no math library |
+| Sample rate | 48 kHz | 44.1 kHz (fixed by the FM-1) |
+| Echo | 5 s, float, full rate | **1 s** by default, 16-bit, half rate (22.05 kHz), stereo |
+| Reverb and body delay | float | 24-bit float (packed) |
+| Audio input | optional stereo mod | none (the FM-1 has no analogue input) |
+| Controls | 11 pots and a toggle | 7 encoders on two pages, keys, buttons, master pot |
+
+The signal flow, parameter ranges and curves are the same as the original.
+
+The storage formats come from measurements, not guesswork:
+
+- Storing the reverb in plain 16-bit adds a noise floor around −75 dB. That's louder than the −90 dB noise that
+  excites the string, and it audibly changed how the drone builds up.
+- The feedback loop needs at least 14 bits of precision and float's full range, because at maximum decay the
+  reverb's delay lines reach values around 260. A 24-bit float (the top three bytes of a normal float) covers both.
+- The echo has the most memory and the least need for precision, so it's 16-bit at half the sample rate. The tape
+  character hides the lower bandwidth.
+
+## Hardware checklist
+
+Nobody has run this on a real FM-1 yet. To do:
+
+- [ ] The firmware links (the RAM fits) and flashes through the Workbench.
+- [ ] Silent at boot. The feedback swell behaves like the Daisy unit.
+- [ ] Every encoder, page and key works, and the knob positions match the on-screen labels.
+- [ ] The footer CPU stays under ~60%, and no **AUDIO OVERLOAD** appears with heavy settings.
+- [ ] USB audio carries the output. The MASTER pot works.
+- [ ] Incoming MIDI and Workbench project operations don't hang the panel. The stock instrument is never rendered,
+      and FM1 Open's `fm1_engine_pause()` looks like a plain counter, but it's closed code.
+- [ ] Going back to stock firmware through the Workbench works.
+
+Please open an issue with what you find.
+
+## Repository layout
+
+```
+fm1/
+  dsp/        the sound engine in portable C: string, filters, reverb, echo, limiter, parameters, math
+  app/        FM-1 glue: audio render hook and the panel/screen UI (replaces FM1 Open's screen.c)
+  host/       Linux/macOS tests: math, per-module and whole-engine comparison, UI simulation
+  build.ps1   Windows firmware build
+lib/
+  fm1_open/   M-VAVE FM1 Open V14 (submodule)
+  DaisySP/    used only by the host tests, to render the original engine (submodule)
+Source/       the original Daisy C++ engine, kept as the reference the port is tested against
+doc/img/fm1/  screenshots
+```
+
+The Daisy build files (`Source/`, `FeedbackSynth_main.cpp`, `Makefile`, `lib/libDaisy`) are unchanged from
+upstream. This fork doesn't maintain them. They're kept so the host tests can compare against the original
+engine. For the Daisy instrument, see the [upstream repository](https://github.com/Synthux-Academy/Audrey-II).
+
+## Credits and license
+
+- [Nick Donaldson](https://github.com/ndonald2): Audrey II concept and original firmware
+- [Roey Tsemah](https://github.com/roeytsemah): visual and hardware design
+- Sean Costello: the Csound `reverbsc` opcode, by way of DaisySP (Electrosmith)
+- [M-VAVE](https://github.com/m-vave/fm1_open): FM1 Open
+
+See [CREDITS.md](CREDITS.md).
+
+The sound engine in `fm1/dsp`, and the rest of Audrey II, are under the MIT License (see [`LICENSE`](LICENSE)).
+Parts of it are ported from DaisySP (MIT).
+
+The files in `fm1/app` link against FM1 Open and reuse its font, so they're under GPL-3.0 with the FM1 SDK linking
+exception. The FM-1 firmware also includes M-VAVE's closed engine library, which has its own SDK terms. So
+any firmware binary you share is distributed under FM1 Open's terms. Ship `lib/fm1_open/LICENSE.md` and
+`lib/fm1_open/THIRD_PARTY.md` with it.
