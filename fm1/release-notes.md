@@ -16,4 +16,5 @@ See [Flashing in the README](https://github.com/matheussouza9/audrey-II-fm1#flas
 - `firmware-report.json`: FM1 Open's build report (RAM and flash use).
 - `SHA256SUMS.txt`: checksums.
 - License files: the firmware includes FM1 Open (GPL-3.0 with the FM1 SDK linking exception) and M-VAVE's binary
-  SDK under its own terms, plus Audrey II's MIT code. Their license files are attached.
+  SDK under its own terms, plus Audrey II's MIT code. Their license files are attached, plus DaisySP's MIT license
+  (`DAISYSP-LICENSE.txt`) and the exact FM1 Open source link (`FM1-OPEN-SOURCE.txt`).

@@ -175,10 +175,15 @@ if ($SourceUrl) {
         loader_sha256=(Hash (Join-Path $src 'sdk/tools/pack/ota.bin')); hardware_validated=$false;
         data=[Convert]::ToBase64String($fwBytes); stock=$stock} | ConvertTo-Json -Depth 4 -Compress
 
+    # The source archive has no submodules, so name the exact FM1 Open commit the firmware was built from.
+    $fm1Commit = (& git -C $upstream rev-parse HEAD 2>$null)
+    if ($LASTEXITCODE -ne 0 -or $fm1Commit -notmatch '^[0-9a-f]{40}$') { throw 'Cannot read the lib/fm1_open commit for the source notice.' }
     $notices = @("Audrey II for FM-1: MIT (Audrey II code) plus FM1 Open, GPLv3 with the FM1 SDK linking exception; no warranty. SDK and firmware resources have separate redistribution terms in THIRD_PARTY.md. Source: $SourceUrl",
+        "Corresponding source also includes FM1 Open (not in that archive), exact version used: https://github.com/m-vave/fm1_open/tree/$fm1Commit",
+        'Audrey II code is ported from DaisySP (MIT, Copyright (c) 2020 Electrosmith, Corp.); its license follows below.',
         'FM-1 V15 recovery firmware: https://www.m-vave.com/download (PC Firmware / FM-1 V15). Distributed by M-VAVE under Apache-2.0. Retain applicable licenses and notices; components with separate licenses retain their terms. See THIRD_PARTY.md.')
     foreach ($item in @(@('FM1 Open LICENSE.md', (Join-Path $upstream 'LICENSE.md')), @('FM1 Open THIRD_PARTY.md', (Join-Path $upstream 'THIRD_PARTY.md')),
-                        @('Audrey II LICENSE', (Join-Path $repo 'LICENSE')))) {
+                        @('Audrey II LICENSE', (Join-Path $repo 'LICENSE')), @('DaisySP LICENSE', (Join-Path $repo 'fm1/licenses/DaisySP-LICENSE.txt')))) {
         $notices += "`n===== $($item[0]) =====`n" + [IO.File]::ReadAllText($item[1])
     }
 
