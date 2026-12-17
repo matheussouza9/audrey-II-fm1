@@ -4,8 +4,9 @@
 #            toolchain (cached) and collects the firmware, the loader page and
 #            the link maps.
 #   control  Windows, on request: builds stock FM1 Open V14 for comparison.
-#   test     Linux: runs fm1-chiptest (boot, save and reboot) on BOTH flash
-#            chips, Puya P25Q80 and UC25HQ80, in the FM-1 emulator.
+#   test     Linux: runs fm1-chiptest (boot, save and reboot) in the FM-1
+#            emulator, one parallel job per flash chip (Puya P25Q80 and
+#            UC25HQ80, listed by the tool itself, so none is skipped).
 #   release  Tags only, after test passes: GitHub pre-release with the files.
 #   pages    Tags only, after test passes: the loader page on GitHub Pages.
 #
@@ -142,13 +143,41 @@ jobs:
           path: maps/
           if-no-files-found: ignore
 
+  # The flash chips fm1-chiptest knows about, read from the tool itself, so a
+  # chip added to it later is tested here without editing this file.
+  chips:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.list.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch fm1-chiptest
+        run: git submodule update --init tools/fm1-chiptest
+      - id: list
+        run: |
+          matrix=$(python3 - <<'PY'
+          import importlib.machinery, importlib.util, json
+          loader = importlib.machinery.SourceFileLoader("chiptest", "tools/fm1-chiptest/fm1-chiptest")
+          spec = importlib.util.spec_from_loader("chiptest", loader)
+          module = importlib.util.module_from_spec(spec)
+          loader.exec_module(module)
+          print(json.dumps({"chip": list(module.CHIPS)}))
+          PY
+          )
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          echo "Chips: $matrix"
+
   # fm1-chiptest (the tools/fm1-chiptest submodule) runs the firmware unchanged
-  # in the FM-1 emulator on both flash chips: boot, save, reboot. A failure here
-  # stops the release and the Pages deploy. Never pass --chips: both always run.
+  # in the FM-1 emulator, one job per flash chip and all in parallel: boot, save,
+  # reboot. A failure on any chip stops the release and the Pages deploy.
   test:
-    needs: build
+    name: test (${{ matrix.chip }})
+    needs: [build, chips]
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.chips.outputs.matrix) }}
     env:
       # The emulator build the tool downloads by default, pinned by hash here.
       EMU_VERSION: "0.5.1"
@@ -172,20 +201,19 @@ jobs:
           echo "${EMU_SHA256}  $RUNNER_TEMP/emu.tar.gz" | sha256sum -c -
           mkdir -p "$RUNNER_TEMP/emu"
           tar -xzf "$RUNNER_TEMP/emu.tar.gz" -C "$RUNNER_TEMP/emu" --strip-components=1
-          ls "$RUNNER_TEMP/emu"
 
-      - name: Run fm1-chiptest on both flash chips
+      - name: Run fm1-chiptest on ${{ matrix.chip }}
         run: |
           set -o pipefail
           firmware=$(ls dist/Audrey-II-FM1-*.fwsc)
-          python3 tools/fm1-chiptest/fm1-chiptest --firmware "$firmware" \
+          python3 tools/fm1-chiptest/fm1-chiptest --firmware "$firmware" --chips "${{ matrix.chip }}" \
             --emu-dir "$RUNNER_TEMP/emu" --json chiptest.json | tee chiptest.txt
 
       - name: Show the result on the run page
         if: always()
         run: |
           {
-            echo '### fm1-chiptest'
+            echo '### fm1-chiptest: ${{ matrix.chip }}'
             echo '```'
             cat chiptest.txt 2>/dev/null || echo 'no report'
             echo '```'
@@ -194,7 +222,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: chiptest-report
+          name: chiptest-${{ matrix.chip }}
           path: |
             chiptest.txt
             chiptest.json

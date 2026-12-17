@@ -190,6 +190,18 @@ make -C fm1/host sanitize
 | `ui_sim` | Drives `fm1/app/screen.c` through a simulated FM-1 (encoders, keys, buttons), checks the engine receives the right values, and saves screenshots of the LCD. |
 | `sanitize` | Runs the port under AddressSanitizer and UndefinedBehaviorSanitizer. |
 
+### Testing on the FM-1's two flash chips
+
+FM-1 units come with one of two flash memory chips: the original Puya P25Q80, and the UC25HQ80 that units sold
+since autumn 2026 carry. Some firmware only works with one of them. Every release is run in an FM-1 emulator, once
+per chip, as two parallel jobs on GitHub Actions: it must start, play and keep what you save after a restart. The
+release is only published if both pass. To run the same check yourself, with the `tools/fm1-chiptest` submodule:
+
+```sh
+git submodule update --init tools/fm1-chiptest
+./tools/fm1-chiptest/fm1-chiptest --firmware Audrey-II-FM1-v0.1.0.fwsc
+```
+
 ## How the port works
 
 FM1 Open's audio interrupt (`app/board/audio.c`) is open source. Every 128 samples it asks the closed M-VAVE

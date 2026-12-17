@@ -36,8 +36,10 @@ fm1-chiptest lives in the repo as a submodule (`tools/fm1-chiptest`, run
 `~/.cache/fm1-chiptest/` the first time. Keep scratch output in the ignored
 folders (`work/`, `tmp/`, `scratch/`, `shots/`, `downloads/`).
 
-- Always run `fm1-chiptest` on **both** flash chips (Puya P25Q80 `85 60 14` and
-  UC25HQ80 `B3 60 14`); never pass `--chips`.
+- Always test on **both** flash chips (Puya P25Q80 `85 60 14` and UC25HQ80
+  `B3 60 14`). Locally run `fm1-chiptest` with no `--chips`. CI passes `--chips`
+  per matrix leg, but the matrix is generated from the tool's own chip list, so
+  no chip can be skipped.
 - A healthy boot looks like stock FM1 Open V14: one chip reset at ~283 ms, then
   audio halves > 0 and `display_on=true`. A reset every ~271 ms is the heap bug.
 - Useful emulator switches: `FM1_RESET_TRACE=1` (who asked for each reset),
@@ -51,9 +53,10 @@ folders (`work/`, `tmp/`, `scratch/`, `shots/`, `downloads/`).
 
 ## CI (`.github/workflows/build.yml`, display name "CI")
 
-Jobs: `build` (Windows, firmware + loader page + link maps) -> `test` (Linux,
-fm1-chiptest on both chips, emulator pinned by SHA-256) -> `release` and `pages`
-(tags only; they need `test` to pass). `control` (manual `stock_control` input)
+Jobs: `build` (Windows, firmware + loader page + link maps) -> `chips` (lists the
+chips from fm1-chiptest itself) -> `test` (Linux matrix, one parallel job per
+flash chip, emulator pinned by SHA-256) -> `release` and `pages` (tags only;
+they need every `test` leg to pass). `control` (manual `stock_control` input)
 builds stock FM1 Open V14 for comparison. The JieLi toolchain setup is the
 composite action `.github/actions/jieli-toolchain`; it caches the unpacked
 toolchain (key `jieli-toolchain-v1-<hash of lib/fm1_open/sdk/manifest.json>`;
