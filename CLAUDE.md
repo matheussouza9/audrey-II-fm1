@@ -46,8 +46,9 @@ folders (`work/`, `tmp/`, `scratch/`, `shots/`, `downloads/`).
   `FM1_FLASH_TRACE=1`, `--break-pc ADDR` with `FM1_BREAK_PCS`, `--watch ADDR`,
   `--steps N` (prints the last PCs). Map addresses come from the CI `link-maps`
   artifact.
-- The CI input `stock_control` builds stock FM1 Open V14 as a control; the
-  `echo_ms` input builds a different echo cap without a commit.
+- The CI input `echo_ms` builds a different echo cap without a commit. (A
+  stock FM1 Open V14 "control" job existed to compare emulator runs; it was
+  removed on 2026-12-17, see git history before 2b71959 to bring it back.)
 - Never flash the only FM-1 until the emulator boot test passes on both chips.
   Recovery routes are in the README.
 
@@ -56,12 +57,11 @@ folders (`work/`, `tmp/`, `scratch/`, `shots/`, `downloads/`).
 Jobs: `build` (Windows, firmware + loader page + link maps) -> `chips` (lists the
 chips from fm1-chiptest itself) -> `test` (Linux matrix, one parallel job per
 flash chip, emulator pinned by SHA-256) -> `release` and `pages` (tags only;
-they need every `test` leg to pass). `control` (manual `stock_control` input)
-builds stock FM1 Open V14 for comparison. The JieLi toolchain setup is the
+they need every `test` leg to pass). The JieLi toolchain setup is the
 composite action `.github/actions/jieli-toolchain`; it caches the unpacked
 toolchain (key `jieli-toolchain-v1-<hash of lib/fm1_open/sdk/manifest.json>`;
 bump `v1` to force a re-download). Run it with
-`gh workflow run build.yml --ref main -f echo_ms=250 -f stock_control=true`.
+`gh workflow run build.yml --ref main -f echo_ms=250`.
 
 ## Look at the screen
 

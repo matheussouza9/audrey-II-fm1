@@ -3,7 +3,6 @@
 #   build    Windows: compiles the firmware with FM1 Open's build and JieLi's
 #            toolchain (cached) and collects the firmware, the loader page and
 #            the link maps.
-#   control  Windows, on request: builds stock FM1 Open V14 for comparison.
 #   test     Linux: runs fm1-chiptest (boot, save and reboot) in the FM-1
 #            emulator, one parallel job per flash chip (Puya P25Q80 and
 #            UC25HQ80, listed by the tool itself, so none is skipped).
@@ -24,10 +23,6 @@ on:
       echo_ms:
         description: Echo length cap in ms (0 = the default in fm1/dsp/audrey_config.h)
         default: "0"
-      stock_control:
-        description: Also build stock FM1 Open V14 (no Audrey changes) as a control for emulator tests
-        type: boolean
-        default: false
   push:
     tags: ["v*"]
 
@@ -109,37 +104,6 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: link-maps
-          path: maps/
-          if-no-files-found: ignore
-
-  # Stock FM1 Open V14, built the same way, to compare emulator results.
-  control:
-    if: github.event_name == 'workflow_dispatch' && inputs.stock_control
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v7
-      - name: Fetch FM1 Open
-        shell: pwsh
-        run: git submodule update --init lib/fm1_open
-      - uses: ./.github/actions/jieli-toolchain
-      - name: Build stock FM1 Open
-        shell: pwsh
-        run: |
-          $accept = @($env:FM1_ACCEPT_TOOLCHAIN_FILES -split ',' | Where-Object { $_ })
-          & ./fm1/build.ps1 -ControlBuild -AcceptToolchainFiles $accept
-          if (!$?) { throw 'Stock build failed.' }
-          New-Item -ItemType Directory -Force control, maps | Out-Null
-          Copy-Item fm1/build/FM1-Open-stock.fwsc control/FM1-Open-V14-stock.fwsc
-          (Get-FileHash control/FM1-Open-V14-stock.fwsc -Algorithm SHA256).Hash.ToLower() + '  FM1-Open-V14-stock.fwsc' | Set-Content control/SHA256SUMS.txt
-          $map = 'fm1/build/fm1_src/build/dx7/sdk.map'
-          if (Test-Path $map) { Copy-Item $map maps/open-stock-sdk.map }
-      - uses: actions/upload-artifact@v7
-        with:
-          name: FM1-Open-stock-control
-          path: control/
-      - uses: actions/upload-artifact@v7
-        with:
-          name: link-maps-stock
           path: maps/
           if-no-files-found: ignore
 

@@ -29,10 +29,7 @@ param(
     [string]$SourceUrl = $env:FM1_SOURCE_URL,
     # Release version shown on the loader page next to the build hash (for example v1.1.0).
     # Defaults to `git describe`, else "dev".
-    [string]$Version = '',
-    # Build FM1 Open V14 as it is, with none of Audrey's changes, to fm1/build/FM1-Open-stock.fwsc.
-    # A control for emulator and hardware tests: it shows whether a failure comes from Audrey or from FM1 Open.
-    [switch]$ControlBuild
+    [string]$Version = ''
 )
 $ErrorActionPreference = 'Stop'
 
@@ -62,46 +59,44 @@ if (!$Version) {
     if ($LASTEXITCODE -ne 0 -or !$Version) { $Version = 'dev' }
 }
 
-if (!$ControlBuild) {
-    # 2. Overlay: Audrey UI (replaces app/screen.c), render glue and the DSP.
-    $app = Join-Path $src 'app'
-    Copy-Item -Path (Join-Path $here 'app/*') -Destination $app -Force
-    Copy-Item -Path (Join-Path $here 'dsp/*.c') -Destination $app -Force
-    Copy-Item -Path (Join-Path $here 'dsp/*.h') -Destination $app -Force
+# 2. Overlay: Audrey UI (replaces app/screen.c), render glue and the DSP.
+$app = Join-Path $src 'app'
+Copy-Item -Path (Join-Path $here 'app/*') -Destination $app -Force
+Copy-Item -Path (Join-Path $here 'dsp/*.c') -Destination $app -Force
+Copy-Item -Path (Join-Path $here 'dsp/*.h') -Destination $app -Force
 
-    $config = Join-Path $app 'audrey_config.h'
-    $label = ([regex]::Replace($Version, '[^A-Za-z0-9.\-]', ''))
-    if ($label.Length -gt 12) { $label = $label.Substring(0, 12) }
-    if (!$label) { $label = 'dev' }
+$config = Join-Path $app 'audrey_config.h'
+$label = ([regex]::Replace($Version, '[^A-Za-z0-9.\-]', ''))
+if ($label.Length -gt 12) { $label = $label.Substring(0, 12) }
+if (!$label) { $label = 'dev' }
+$text = [IO.File]::ReadAllText($config)
+$patched = [regex]::Replace($text, '(?m)^#define AUDREY_VERSION\s+".*"\s*$', "#define AUDREY_VERSION        `"$label`"")
+if ($patched -eq $text -and $label -ne 'dev') { throw 'AUDREY_VERSION line not found in audrey_config.h.' }
+[IO.File]::WriteAllText($config, $patched)
+Write-Host "Version label on screen: $label"
+
+if ($EchoMs -gt 0) {
     $text = [IO.File]::ReadAllText($config)
-    $patched = [regex]::Replace($text, '(?m)^#define AUDREY_VERSION\s+".*"\s*$', "#define AUDREY_VERSION        `"$label`"")
-    if ($patched -eq $text -and $label -ne 'dev') { throw 'AUDREY_VERSION line not found in audrey_config.h.' }
-    [IO.File]::WriteAllText($config, $patched)
-    Write-Host "Version label on screen: $label"
-
-    if ($EchoMs -gt 0) {
-        $text = [IO.File]::ReadAllText($config)
-        $text = [regex]::Replace($text, '(?m)^#define AUDREY_ECHO_MAX_MS\s+\d+\s*$', "#define AUDREY_ECHO_MAX_MS    $EchoMs")
-        # The SDK link check (>= 48 KB heap left) replaces the estimate.
-        $text = [regex]::Replace($text, '(?m)^#define AUDREY_RAM_BUDGET\s+.*$', '#define AUDREY_RAM_BUDGET     (512u * 1024u)')
-        [IO.File]::WriteAllText($config, $text)
-        Write-Host "Echo cap: $EchoMs ms"
-    }
-
-    # 3. Patch the audio interrupt. Each anchor must match exactly once, so an
-    #    FM1 Open update that moves them stops the build instead of mis-patching.
-    $audio = Join-Path $app 'board/audio.c'
-    $code = [IO.File]::ReadAllText($audio)
-    function Patch([string]$text, [string]$find, [string]$replace) {
-        $count = ([regex]::Matches($text, [regex]::Escape($find))).Count
-        if ($count -ne 1) { throw "app/board/audio.c: expected one '$find', found $count. FM1 Open changed; update fm1/build.ps1." }
-        return $text.Replace($find, $replace)
-    }
-    $code = Patch $code '#include "audio_output.h"' ("#include `"audio_output.h`"`n#include `"audrey_render.h`"")
-    $code = Patch $code 'fm1_engine_render(rendered, FM1_BLOCK_FRAMES)' 'audrey_render(rendered, FM1_BLOCK_FRAMES)'
-    $code = Patch $code '    if (initialized) return 0;' ("    if (initialized) return 0;`n    audrey_render_init();")
-    [IO.File]::WriteAllText($audio, $code)
+    $text = [regex]::Replace($text, '(?m)^#define AUDREY_ECHO_MAX_MS\s+\d+\s*$', "#define AUDREY_ECHO_MAX_MS    $EchoMs")
+    # The SDK link check (>= 48 KB heap left) replaces the estimate.
+    $text = [regex]::Replace($text, '(?m)^#define AUDREY_RAM_BUDGET\s+.*$', '#define AUDREY_RAM_BUDGET     (512u * 1024u)')
+    [IO.File]::WriteAllText($config, $text)
+    Write-Host "Echo cap: $EchoMs ms"
 }
+
+# 3. Patch the audio interrupt. Each anchor must match exactly once, so an
+#    FM1 Open update that moves them stops the build instead of mis-patching.
+$audio = Join-Path $app 'board/audio.c'
+$code = [IO.File]::ReadAllText($audio)
+function Patch([string]$text, [string]$find, [string]$replace) {
+    $count = ([regex]::Matches($text, [regex]::Escape($find))).Count
+    if ($count -ne 1) { throw "app/board/audio.c: expected one '$find', found $count. FM1 Open changed; update fm1/build.ps1." }
+    return $text.Replace($find, $replace)
+}
+$code = Patch $code '#include "audio_output.h"' ("#include `"audio_output.h`"`n#include `"audrey_render.h`"")
+$code = Patch $code 'fm1_engine_render(rendered, FM1_BLOCK_FRAMES)' 'audrey_render(rendered, FM1_BLOCK_FRAMES)'
+$code = Patch $code '    if (initialized) return 0;' ("    if (initialized) return 0;`n    audrey_render_init();")
+[IO.File]::WriteAllText($audio, $code)
 
 # 4. Optionally accept named toolchain files that differ from FM1 Open's pins,
 #    by writing their actual checksums into the copied manifest only.
@@ -130,7 +125,7 @@ if ($LASTEXITCODE -ne 0) { throw "FM1 Open build failed ($LASTEXITCODE)." }
 # 6. Collect the firmware and report RAM headroom.
 $built = Join-Path $src 'build/dx7/generated/FM1_OFFICIAL_OPEN.fwsc'
 if (!(Test-Path -LiteralPath $built)) { throw "Build finished but $built is missing." }
-$out = Join-Path $work $(if ($ControlBuild) { 'FM1-Open-stock.fwsc' } else { 'Audrey-II-FM1.fwsc' })
+$out = Join-Path $work 'Audrey-II-FM1.fwsc'
 Copy-Item -LiteralPath $built -Destination $out -Force
 
 $report = Join-Path $src 'build/dx7/firmware-report.json'
@@ -143,7 +138,7 @@ if (Test-Path -LiteralPath $report) {
     # resets in a loop with 94.2 KB. Keep a margin above that cliff.
     $safeHeap = 100000
     Write-Host ("RAM0 heap left: {0} bytes ({1} above the SDK minimum, {2} above the {3} safety floor)." -f $heap, $spare, ($heap - $safeHeap), $safeHeap)
-    if (!$ControlBuild -and $heap -lt $safeHeap) {
+    if ($heap -lt $safeHeap) {
         throw ("Only {0} bytes of heap are left; the firmware needs at least {1} to boot. Lower -EchoMs." -f $heap, $safeHeap)
     }
 }
@@ -153,9 +148,7 @@ Write-Host "Firmware: $out"
 #    (sdk/WebUpdate.js) inside fm1/web/Loader.html.in. The online FM1 Workbench
 #    cannot load a .fwsc, and FM1 Open's own -Package page also carries the whole
 #    synth simulator, which does not build with Audrey's UI.
-if ($ControlBuild) {
-    Write-Host 'Control build (stock FM1 Open): no loader page.'
-} elseif ($SourceUrl) {
+if ($SourceUrl) {
     $sourceUri = $null
     if (![Uri]::TryCreate($SourceUrl, [UriKind]::Absolute, [ref]$sourceUri) -or $sourceUri.Scheme -cne 'https' -or
         $sourceUri.UserInfo -or $SourceUrl -match '[\r\n]') {
