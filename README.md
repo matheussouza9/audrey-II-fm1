@@ -160,7 +160,7 @@ You can pass the toolchain path with `-Toolchain C:\JL\pi32` instead of setting 
 
 ### Echo length vs RAM
 
-The echo is capped at **250 ms**. The FM-1 has limited RAM that it shares with FM1 Open, and a longer echo
+The echo is capped at **450 ms**. The FM-1 has limited RAM that it shares with FM1 Open, and a longer echo
 leaves the firmware too little to start. The build stops with a message if there isn't enough left. To try another
 length:
 
@@ -215,7 +215,7 @@ The FM-1 forces some changes compared with the original Daisy hardware:
 | CPU / RAM | STM32H750, 64 MB SDRAM | JieLi AC791N, ~511 KB RAM shared with FM1 Open |
 | Language | C++ with libDaisy/DaisySP | C (FM1 Open's build only compiles C), no math library |
 | Sample rate | 48 kHz | 44.1 kHz (fixed by the FM-1) |
-| Echo | 5 s, float, full rate | **250 ms** by default, 16-bit, half rate (22.05 kHz), stereo |
+| Echo | 5 s, float, full rate | **450 ms** by default, 16-bit, half rate (22.05 kHz), stereo |
 | Reverb and body delay | float | 24-bit float (packed) |
 | Audio input | optional stereo mod | none (the FM-1 has no analogue input) |
 | Controls | 11 pots and a toggle | K1–K4 on three pages, MAIN for feedback, keys, buttons, master pot |

@@ -32,11 +32,11 @@
 /* Tape echo runs at half rate (22.05 kHz) with int16 storage. The 800 Hz
  * band-pass in its loop removes everything near the lowered Nyquist anyway.
  * Daisy allows 5 s; the FM-1 caps it at AUDREY_ECHO_MAX_MS. Each extra 100 ms
- * costs 8.8 KB of RAM0. The default is 250 ms because the vendor code needs
- * heap at run time, not only at link time: under the emulator, builds with
- * 98.6 KB of heap boot (350 ms) and builds with 94.2 KB reset forever (400 ms),
- * although both pass the SDK's 49,152-byte link check. 250 ms leaves about
- * 107 KB. fm1/build.ps1 prints the heap after every link and refuses to
+ * costs 8.8 KB of RAM0. The default is 450 ms because the vendor code needs
+ * heap at run time, not only at link time: the vendor code needs about 96 KB,
+ * although the SDK's link check only asks for 49,152 bytes. With app/fm_factory.c
+ * trimmed to 128 bytes (16 KB freed), 450 ms leaves about 106 KB and boots on
+ * both flash chips; before that change 450 ms left 89.8 KB and reset forever. fm1/build.ps1 prints the heap after every link and refuses to
  * produce a build below 100 KB.
  * Override with -DAUDREY_ECHO_MAX_MS=... (also raise AUDREY_RAM_BUDGET). */
 /* Release label shown beside the title. fm1/build.ps1 replaces this line with
@@ -44,7 +44,7 @@
 #define AUDREY_VERSION        "dev"
 
 #ifndef AUDREY_ECHO_MAX_MS
-#define AUDREY_ECHO_MAX_MS    250
+#define AUDREY_ECHO_MAX_MS    450
 #endif
 #define AUDREY_ECHO_MAX_S     ((float)AUDREY_ECHO_MAX_MS / 1000.0f)
 #define AUDREY_ECHO_SR        (AUDREY_SR / 2)
