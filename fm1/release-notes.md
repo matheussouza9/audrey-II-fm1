@@ -1,0 +1,36 @@
+Audrey II, the feedback drone synth, as firmware for the **M-VAVE FM-1**, built on M-VAVE's FM1 Open V14.
+
+> **Untested on hardware.** This firmware has never run on a real FM-1. The sound engine and panel code are
+> tested on a computer against the original Daisy engine, but nobody has flashed it yet. **Back up your projects,
+> samples and DX7 voices in the FM1 Workbench first.** You can return to stock firmware through the Workbench.
+> If you try it, please open an issue with what happens.
+
+## Install
+
+1. Download `Audrey-II-FM1.fwsc` below.
+2. Open the [FM1 Workbench](https://open.m-vave.com/fm1-workbench) in Chrome or Edge and connect the FM-1 over USB.
+3. Back up, then update with `Audrey-II-FM1.fwsc`. Keep the device powered while it writes.
+
+## Playing it
+
+Audrey powers up silent: turn **MAIN** (feedback) up to wake it. K1–K4 control the four knobs at the bottom of
+the screen, on three pages (FX or E1 to switch):
+
+| | K1 | K2 | K3 | K4 |
+|---|---|---|---|---|
+| STRING | FEEDBACK | FREQUENCY | BODY | VOL |
+| TONE | HIGHPASS | LOWPASS | DRY-WET | DECAY |
+| DELAY | MIX | REPEATS | TIME | !! (half-time echo) |
+
+The keys set the pitch, and OCT−/OCT+ shift them. See the [README](https://github.com/matheussouza9/audrey-II-fm1#controls)
+for everything else.
+
+## Files
+
+- `Audrey-II-FM1.fwsc`: the firmware.
+- `firmware-report.json`: FM1 Open's build report (RAM and flash use).
+- `SHA256SUMS.txt`: checksums.
+- License files: the firmware includes FM1 Open (GPL-3.0 with the FM1 SDK linking exception) and M-VAVE's binary
+  SDK under its own terms, plus Audrey II's MIT code. Their license files are attached.
+
+Built by GitHub Actions from the tagged commit with JieLi PI32v2 toolchain 2.5.3.

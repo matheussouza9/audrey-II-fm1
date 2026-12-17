@@ -1,0 +1,92 @@
+# Builds the Audrey II firmware for the M-VAVE FM-1 on Windows (FM1 Open's
+# build needs Windows and the JieLi PI32v2 toolchain).
+#
+# - Run it by hand (Actions > Build > Run workflow) to get the
+#   firmware as a build artifact.
+# - Push a tag named v* (for example v0.1.0) to build it and publish a GitHub pre-release.
+name: Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      echo_ms:
+        description: Echo length cap in ms (0 = the default in fm1/dsp/audrey_config.h)
+        default: "0"
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      # JieLi's public download link (from doc.zh-jieli.com, linked by FM1 Open's README).
+      # FM1 Open's build checks every toolchain file against sdk/manifest.json.
+      JL_TOOLCHAIN_URL: https://pkgman.jieliapp.com/s/win-toolchain
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch FM1 Open
+        shell: pwsh
+        run: git submodule update --init lib/fm1_open
+
+      - name: Get the JieLi toolchain
+        shell: pwsh
+        run: |
+          $installer = Join-Path $env:RUNNER_TEMP 'jl-toolchain.exe'
+          curl.exe -fsSL --retry 3 -o $installer $env:JL_TOOLCHAIN_URL
+          if ($LASTEXITCODE -ne 0) { throw 'Toolchain download failed.' }
+          Write-Host ("Installer: {0} bytes, sha256 {1}" -f (Get-Item $installer).Length, (Get-FileHash $installer -Algorithm SHA256).Hash)
+
+          # Unpack instead of running the installer (it expects CodeBlocks and a desktop).
+          $unpacked = Join-Path $env:RUNNER_TEMP 'jl'
+          7z x -y "-o$unpacked" $installer | Out-Null
+          if ($LASTEXITCODE -gt 1) { throw "7-Zip could not unpack the installer ($LASTEXITCODE)." }
+
+          # The toolchain root is the folder whose bin/ holds clang.exe and pi32v2-ld.exe.
+          $root = Get-ChildItem $unpacked -Recurse -Filter clang.exe |
+            Where-Object { Test-Path (Join-Path $_.DirectoryName 'pi32v2-ld.exe') } |
+            ForEach-Object { Split-Path $_.DirectoryName -Parent } | Select-Object -First 1
+          if (!$root) {
+            Write-Host 'Unpacked layout (3 levels):'
+            Get-ChildItem $unpacked -Recurse -Depth 2 | ForEach-Object { $_.FullName.Substring($unpacked.Length) }
+            throw 'No PI32v2 toolchain (bin/clang.exe + bin/pi32v2-ld.exe) found in the installer.'
+          }
+          Write-Host "Toolchain: $root"
+          "FM1_PI32_TOOLCHAIN=$root" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+
+      - name: Build firmware
+        shell: pwsh
+        run: |
+          $echo = [int]('${{ github.event.inputs.echo_ms }}' -replace '^$', '0')
+          & ./fm1/build.ps1 -EchoMs $echo
+          if (!$?) { throw 'fm1/build.ps1 failed.' }
+
+      - name: Collect files
+        shell: pwsh
+        run: |
+          $dist = New-Item -ItemType Directory -Force dist
+          Copy-Item fm1/build/Audrey-II-FM1.fwsc $dist
+          Copy-Item lib/fm1_open/LICENSE.md (Join-Path $dist 'FM1-OPEN-LICENSE.md')
+          Copy-Item lib/fm1_open/THIRD_PARTY.md (Join-Path $dist 'FM1-OPEN-THIRD_PARTY.md')
+          Copy-Item LICENSE (Join-Path $dist 'AUDREY-II-LICENSE.txt')
+          $report = 'fm1/build/fm1_src/build/dx7/firmware-report.json'
+          if (Test-Path $report) { Copy-Item $report (Join-Path $dist 'firmware-report.json') }
+          Get-ChildItem $dist | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name } |
+            Tee-Object -FilePath (Join-Path $dist 'SHA256SUMS.txt')
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Audrey-II-FM1
+          path: dist/
+
+      - name: Publish pre-release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create $env:GITHUB_REF_NAME --prerelease --title "Audrey II for FM-1 $env:GITHUB_REF_NAME" `
+            --notes-file fm1/release-notes.md (Get-ChildItem dist | ForEach-Object FullName)
