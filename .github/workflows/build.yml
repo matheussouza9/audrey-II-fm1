@@ -153,7 +153,7 @@ jobs:
         shell: pwsh
         run: |
           $accept = @($env:FM1_ACCEPT_TOOLCHAIN_FILES -split ',' | Where-Object { $_ })
-          & ./fm1/build.ps1 -Stock -AcceptToolchainFiles $accept
+          & ./fm1/build.ps1 -ControlBuild -AcceptToolchainFiles $accept
           if (!$?) { throw 'Stock build failed.' }
           New-Item -ItemType Directory -Force control | Out-Null
           Copy-Item fm1/build/FM1-Open-stock.fwsc control/FM1-Open-V14-stock.fwsc

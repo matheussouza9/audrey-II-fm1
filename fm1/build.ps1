@@ -32,7 +32,7 @@ param(
     [string]$Version = '',
     # Build FM1 Open V14 as it is, with none of Audrey's changes, to fm1/build/FM1-Open-stock.fwsc.
     # A control for emulator and hardware tests: it shows whether a failure comes from Audrey or from FM1 Open.
-    [switch]$Stock
+    [switch]$ControlBuild
 )
 $ErrorActionPreference = 'Stop'
 
@@ -55,7 +55,7 @@ New-Item -ItemType Directory -Force -Path $src | Out-Null
 Get-ChildItem -LiteralPath $upstream -Force | Where-Object { $_.Name -notin @('.git', 'build') } |
     ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $src -Recurse -Force }
 
-if (!$Stock) {
+if (!$ControlBuild) {
     # 2. Overlay: Audrey UI (replaces app/screen.c), render glue and the DSP.
     $app = Join-Path $src 'app'
     Copy-Item -Path (Join-Path $here 'app/*') -Destination $app -Force
@@ -114,7 +114,7 @@ if ($LASTEXITCODE -ne 0) { throw "FM1 Open build failed ($LASTEXITCODE)." }
 # 6. Collect the firmware and report RAM headroom.
 $built = Join-Path $src 'build/dx7/generated/FM1_OFFICIAL_OPEN.fwsc'
 if (!(Test-Path -LiteralPath $built)) { throw "Build finished but $built is missing." }
-$out = Join-Path $work $(if ($Stock) { 'FM1-Open-stock.fwsc' } else { 'Audrey-II-FM1.fwsc' })
+$out = Join-Path $work $(if ($ControlBuild) { 'FM1-Open-stock.fwsc' } else { 'Audrey-II-FM1.fwsc' })
 Copy-Item -LiteralPath $built -Destination $out -Force
 
 $report = Join-Path $src 'build/dx7/firmware-report.json'
@@ -133,8 +133,8 @@ Write-Host "Firmware: $out"
 #    (sdk/WebUpdate.js) inside fm1/web/Loader.html.in. The online FM1 Workbench
 #    cannot load a .fwsc, and FM1 Open's own -Package page also carries the whole
 #    synth simulator, which does not build with Audrey's UI.
-if ($Stock) {
-    Write-Host 'Stock FM1 Open build: no loader page.'
+if ($ControlBuild) {
+    Write-Host 'Control build (stock FM1 Open): no loader page.'
 } elseif ($SourceUrl) {
     $sourceUri = $null
     if (![Uri]::TryCreate($SourceUrl, [UriKind]::Absolute, [ref]$sourceUri) -or $sourceUri.Scheme -cne 'https' -or
