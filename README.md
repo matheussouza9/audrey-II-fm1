@@ -138,12 +138,12 @@ You can pass the toolchain path with `-Toolchain C:\JL\pi32` instead of setting 
 
 ### Echo length vs RAM
 
-The FM-1 has about 511 KB of RAM, shared with FM1 Open. The echo defaults to **1 second**, based on an estimate
-of how much RAM the SDK uses. The real number is only known after linking, so the build ends by printing the
-spare heap and how many more milliseconds of echo would fit. To change the echo length:
+The FM-1 has about 511 KB of RAM, shared with FM1 Open. The echo is capped at **850 ms**: with 1 second, the
+firmware left 41,260 bytes of heap, under FM1 Open's 49,152-byte minimum. The build ends by printing the spare
+heap and how many more milliseconds of echo would fit. To change the echo length:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File fm1\build.ps1 -EchoMs 1400
+powershell -ExecutionPolicy Bypass -File fm1\build.ps1 -EchoMs 800
 ```
 
 Each extra 100 ms of stereo echo costs 8.8 KB. If the link fails with *"FM1 runtime heap is … bytes"*, lower
@@ -181,7 +181,7 @@ The FM-1 forces some changes compared with the original Daisy hardware:
 | CPU / RAM | STM32H750, 64 MB SDRAM | JieLi AC791N, ~511 KB RAM shared with FM1 Open |
 | Language | C++ with libDaisy/DaisySP | C (FM1 Open's build only compiles C), no math library |
 | Sample rate | 48 kHz | 44.1 kHz (fixed by the FM-1) |
-| Echo | 5 s, float, full rate | **1 s** by default, 16-bit, half rate (22.05 kHz), stereo |
+| Echo | 5 s, float, full rate | **850 ms** by default, 16-bit, half rate (22.05 kHz), stereo |
 | Reverb and body delay | float | 24-bit float (packed) |
 | Audio input | optional stereo mod | none (the FM-1 has no analogue input) |
 | Controls | 11 pots and a toggle | K1–K4 on three pages, MAIN for feedback, keys, buttons, master pot |
