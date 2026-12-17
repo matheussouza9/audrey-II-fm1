@@ -167,20 +167,25 @@ int main(int argc, char **argv)
     next.buttons = 0; poll(1);
     expect("GLO fine adjust", audrey_synth_get(AUDREY_FEEDBACK_GAIN), fb + 0.002f);
     dump(dir, "ui_before_debug");
+    if (!led[8] || led[7]) { printf("FAIL panel: HOME LED on, GLO LED off\n"); ++failures; }
     press(7); /* GLO opens the global menu on DEBUG */
+    if (!led[7] || led[8]) { printf("FAIL menu: GLO LED on, HOME LED off\n"); ++failures; }
     dump(dir, "ui_debug");
     body = audrey_synth_get(AUDREY_FEEDBACK_BODY);
     next.encoders[4] = 1; poll(1); /* K3 does nothing in the global menu */
     expect("K3 ignored in debug", audrey_synth_get(AUDREY_FEEDBACK_BODY), body);
     next.encoders[0] = 1; poll(1); /* E1 selects the next page: ABOUT */
     dump(dir, "ui_about");
-    press(7); /* GLO leaves; the panel is back with its own page */
+    press(7); /* GLO again stays in the menu */
+    if (!led[7]) { printf("FAIL GLO LED dropped in menu\n"); ++failures; }
+    press(8); /* HOME returns to the panel */
+    if (led[7] || !led[8]) { printf("FAIL panel LEDs after HOME\n"); ++failures; }
     next.encoders[4] = 1; poll(1);
     expect("K3 back after the global menu", audrey_synth_get(AUDREY_FEEDBACK_BODY), body + 0.01f);
     press(7); /* reopening shows the page left last: ABOUT */
     press(2); /* FX steps back to DEBUG */
     dump(dir, "ui_debug_again");
-    press(7);
+    press(8);
 
     printf(failures ? "UI simulation: %d failures\n" : "UI simulation OK\n", failures);
     return failures ? 1 : 0;

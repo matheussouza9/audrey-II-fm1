@@ -17,7 +17,8 @@
  *   FX         : next page             PLAY : toggle !! (half-time echo)
  *   OCT- / OCT+: keyboard octave       GLO (hold): fine adjust
  *   GLO (tap)  : global menu (DEBUG, ABOUT pages, chosen with E1 or FX like the
- *                main pages); tap again to leave
+ *                main pages). HOME goes back to the panel. The LED of the
+ *                current side stays on: GLO in the menu, HOME on the panel.
  *   HOME (hold) + knob: reset that parameter to its power-up value
  *   Keys       : set string pitch chromatically
  *   MASTER pot : FM-1 master volume (unchanged SDK behaviour)
@@ -648,6 +649,8 @@ static void set_led(unsigned led, int on)
 static void update_leds(void)
 {
     set_led(FX, page != 0);
+    set_led(GLO, view != VIEW_PANEL);
+    set_led(HOME, view == VIEW_PANEL);
     set_led(PLAY, audrey_synth_half_time());
     set_led(OCT_DOWN, octave > -3);
     set_led(OCT_UP, octave < 0);
@@ -760,8 +763,8 @@ void groove_screen_control(void)
         show_notice(notice_text, now, 1200U);
     }
 
-    /* GLO is fine adjust while held; a tap with no knob turned opens or closes
-     * the debug page. */
+    /* GLO is fine adjust while held; a tap with no knob turned opens the global
+     * menu. HOME goes back to the panel. */
     if (pressed & BUTTON(GLO)) glo_used = 0;
     if (c.buttons & BUTTON(GLO)) {
         int moved = c.encoders[ENC_E1] || c.encoders[ENC_MAIN] || (c.buttons & BUTTON(HOME));
@@ -771,10 +774,12 @@ void groove_screen_control(void)
     if ((previous_glo & ~c.buttons & BUTTON(GLO)) && !glo_used) {
         if (view == VIEW_PANEL) {
             view = global_page;
-        } else {
-            global_page = view;
-            view = VIEW_PANEL;
+            mark_all();
         }
+    }
+    if ((pressed & BUTTON(HOME)) && view != VIEW_PANEL) {
+        global_page = view;
+        view = VIEW_PANEL;
         mark_all();
     }
     previous_glo = c.buttons;
