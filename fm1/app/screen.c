@@ -510,8 +510,7 @@ static void draw_about(void)
     text(6, y, "REVERB", 1, GOLD); y += 12;
     text(6, y, "SEAN COSTELLO VIA DAISYSP", 1, DIM); y += 14;
     text(6, y, "LICENSE", 1, GOLD); y += 12;
-    text(6, y, "MIT ENGINE   GPL-3.0 PANEL UI", 1, DIM); y += 14;
-    text(6, y, "GITHUB.COM/MATHEUSSOUZA9/AUDREY-II-FM1", 1, GOLD);
+    text(6, y, "MIT ENGINE   GPL-3.0 PANEL UI", 1, DIM);
 }
 
 static void draw_screen(void)
