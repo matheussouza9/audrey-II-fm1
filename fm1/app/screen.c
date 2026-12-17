@@ -385,6 +385,8 @@ static struct {
     unsigned check;                             /* changes when any figure changes */
 } dbg;
 static uint8_t debug_view, glo_used;
+static unsigned battery_raw;   /* smoothed ADC, 0..1023 */
+static int battery_seen;
 static uint32_t previous_glo;
 static uint32_t xruns, xrun_base;
 static uint8_t stats_seen;
@@ -462,14 +464,14 @@ static void draw_debug(void)
     char s[24];
     int y = 32;
     text(6, y, "AVERAGE OVER 0.5 S", 1, DIM); y += 12;
-    debug_row(y, "AUDIO TOTAL", cpu_avg, WHITE); y += 12;
+    debug_row(y, "CPU TOTAL", cpu_avg, WHITE); y += 12;
     debug_row(y, " REVERB", dbg.reverb, GOLD); y += 12;
     debug_row(y, " ECHO", dbg.echo, GOLD); y += 12;
     debug_row(y, " STRINGS+FILTERS", dbg.rest, GOLD); y += 12;
     debug_row(y, " KNOB UPDATES", dbg.params, GOLD); y += 12;
     debug_row(y, " LIMITER", dbg.limit, GOLD); y += 14;
     text(6, y, "SLOWEST BLOCK IN 4 S", 1, DIM); y += 12;
-    debug_row(y, "AUDIO TOTAL", cpu_peak, WHITE); y += 12;
+    debug_row(y, "CPU TOTAL", cpu_peak, WHITE); y += 12;
     debug_row(y, " ENGINE", dbg.pk_engine, GOLD); y += 12;
     debug_row(y, " KNOB UPDATES", dbg.pk_params, GOLD); y += 12;
     debug_row(y, " LIMITER", dbg.pk_limit, GOLD); y += 14;
@@ -480,6 +482,11 @@ static void draw_debug(void)
     strcpy(s, "RECOMPUTES ");
     put_uint(s + strlen(s), dbg.handlers);
     text_right((int)FM1_SCREEN_WIDTH - 6, y, s, 1, DIM);
+    y += 12;
+    strcpy(s, "BATTERY ADC ");
+    put_uint(s + strlen(s), battery_raw);
+    append(s, "/1023");
+    text(6, y, s, 1, WHITE);
 }
 
 static void draw_screen(void)
@@ -552,13 +559,9 @@ static void draw_screen(void)
         else put_uint(s + strlen(s), (uint32_t)octave);
         text(6, FOOTER_Y, s, 1, DIM);
         if (half) text_center((int)FM1_SCREEN_WIDTH / 2, FOOTER_Y, "!! HALF", 1, AMBER);
-        strcpy(s, "CPU ");
-        put_uint(s + strlen(s), cpu_avg);
-        append(s, "/");
-        put_uint(s + strlen(s), cpu_peak);
-        append(s, "%");
-        text_right((int)FM1_SCREEN_WIDTH - 6, FOOTER_Y, s, 1,
-                   xruns ? RED : (cpu_peak > 75 ? AMBER : DIM));
+        strcpy(s, "BAT ");
+        put_uint(s + strlen(s), battery_raw);
+        text_right((int)FM1_SCREEN_WIDTH - 6, FOOTER_Y, s, 1, xruns ? RED : DIM);
     }
 }
 
@@ -675,6 +678,7 @@ void groove_screen_init(void)
     octave = -2; /* keys F3..G5 -> F1..G3, around Audrey's default E2 */
     previous_buttons = previous_keys = previous_glo = 0;
     debug_view = glo_used = 0;
+    battery_seen = 0;
     lit_key = -1;
     notice = NULL;
     cpu_peak = 0;
@@ -704,6 +708,17 @@ void groove_screen_control(void)
     const uint32_t keys_down = c.keys & ~previous_keys;
     previous_buttons = c.buttons;
     previous_keys = c.keys;
+
+    /* Battery pin, raw ADC, lightly smoothed (the SDK gives no volts or charger state). */
+    {
+        const unsigned old = battery_raw;
+        battery_raw = battery_seen ? (battery_raw * 15U + c.battery + 8U) / 16U : c.battery;
+        battery_seen = 1;
+        if (battery_raw != old) {
+            mark_footer();
+            if (debug_view) mark(FOCUS_Y0, FOOTER_LINE - FOCUS_Y0);
+        }
+    }
 
     /* MASTER pot keeps the SDK's master gain path (fm1_output_mix). */
     if (groove_master_update(c.knob)) {
