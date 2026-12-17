@@ -43,6 +43,20 @@ changed nothing), the LCD wait, the watchdog, the init order.
 - Never flash the only FM-1 until the emulator boot test passes on both chips.
   Recovery routes are in the README.
 
+## Look at the screen
+
+When designing or changing the UI (`fm1/app/screen.c`, `audrey_render.c`), render
+the panel in the emulator and look at it. The chiptest `LCD=N` figure is only a
+count of screen updates (it must be above zero), not a check of how it looks.
+
+```fish
+mkdir -p work; ~/.cache/fm1-chiptest/bin/fm1-emu-0.5.1-linux-x86_64/fm1-live --fwsc FILE.fwsc --flash-chip uc25hq80 --shot 1500; magick work/panel.ppm panel.png
+```
+
+`--shot MS` writes `work/panel.ppm` (add `--lcd-only` for the 240x240 screen alone);
+`FM1_BENCH_KEYS='T:PLAY,T:e0:+3'` scripts button and encoder input at given times.
+Run it in a scratch directory and open the PNG.
+
 ## Workflow
 
 - The user's login shell is fish: write loops as `for ...; ...; end`.
