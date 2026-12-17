@@ -26,8 +26,8 @@ the screen, on three pages (FX or E1 to switch):
 | TONE | HIGHPASS | LOWPASS | DRY-WET | DECAY |
 | DELAY | MIX | REPEATS | TIME | !! (half-time echo) |
 
-The keys set the pitch, and OCT−/OCT+ shift them. The echo goes up to 850 ms (the Daisy version has 5 s): that's
-what fits in the FM-1's RAM next to FM1 Open. See the [README](https://github.com/matheussouza9/audrey-II-fm1#controls)
+The keys set the pitch, and OCT−/OCT+ shift them. The echo goes up to 250 ms (the Daisy version has 5 s): that's
+what leaves FM1 Open enough RAM to boot. See the [README](https://github.com/matheussouza9/audrey-II-fm1#controls)
 for everything else.
 
 ## Files

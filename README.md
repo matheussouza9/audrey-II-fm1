@@ -152,7 +152,8 @@ You can pass the toolchain path with `-Toolchain C:\JL\pi32` instead of setting 
 3. Makes three edits to `app/board/audio.c` so the audio interrupt calls `audrey_render()` instead of the stock
    instrument. The build stops if any edit doesn't match exactly once, for example after an FM1 Open update.
 4. Runs FM1 Open's own `sdk/Build.ps1 -FirmwareOnly`. That script checks the SDK and toolchain, checks that the
-   audio code sits in fast RAM, and requires at least 48 KB of RAM left for the heap.
+   audio code sits in fast RAM, and requires at least 48 KB of RAM left for the heap. Audrey's build adds a
+   stricter 100 KB floor (see Echo length vs RAM below).
 5. Copies the result to `fm1/build/Audrey-II-FM1.fwsc` and prints how much RAM is left.
 6. With `-SourceUrl`, fills [`fm1/web/Loader.html.in`](fm1/web/Loader.html.in) with the firmware, the original V15
    image, FM1 Open's `sdk/WebUpdate.js` flashing script and the license notices. The result is a single
@@ -160,15 +161,18 @@ You can pass the toolchain path with `-Toolchain C:\JL\pi32` instead of setting 
 
 ### Echo length vs RAM
 
-The FM-1 has about 511 KB of RAM, shared with FM1 Open. The echo is capped at **850 ms**: with 1 second, the
-firmware left 41,260 bytes of heap, under FM1 Open's 49,152-byte minimum. The build ends by printing the spare
-heap and how many more milliseconds of echo would fit. To change the echo length:
+The FM-1 has about 511 KB of RAM, shared with FM1 Open. The echo is capped at **250 ms**. FM1 Open's link check only
+asks for 49,152 bytes of heap, but the vendor radio and settings code needs more than that to start. In the
+[fm1-emu](https://github.com/joakimeriksson/fm1-emu) emulator a build with 98.6 KB of heap (350 ms) boots, while
+94.2 KB (400 ms) resets in a loop with no audio. v0.1.0 shipped with 850 ms (55 KB of heap) and never booted there.
+250 ms leaves about 107 KB, and `build.ps1` refuses to produce a build with less than 100 KB. To change the echo
+length:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File fm1\build.ps1 -EchoMs 800
+powershell -ExecutionPolicy Bypass -File fm1\build.ps1 -EchoMs 300
 ```
 
-Each extra 100 ms of stereo echo costs 8.8 KB. If the link fails with *"FM1 runtime heap is … bytes"*, lower
+Each extra 100 ms of stereo echo costs 8.8 KB. If the build stops with *"Only … bytes of heap are left"*, lower
 `-EchoMs`.
 
 ## Testing
@@ -203,7 +207,7 @@ The FM-1 forces some changes compared with the original Daisy hardware:
 | CPU / RAM | STM32H750, 64 MB SDRAM | JieLi AC791N, ~511 KB RAM shared with FM1 Open |
 | Language | C++ with libDaisy/DaisySP | C (FM1 Open's build only compiles C), no math library |
 | Sample rate | 48 kHz | 44.1 kHz (fixed by the FM-1) |
-| Echo | 5 s, float, full rate | **850 ms** by default, 16-bit, half rate (22.05 kHz), stereo |
+| Echo | 5 s, float, full rate | **250 ms** by default, 16-bit, half rate (22.05 kHz), stereo |
 | Reverb and body delay | float | 24-bit float (packed) |
 | Audio input | optional stereo mod | none (the FM-1 has no analogue input) |
 | Controls | 11 pots and a toggle | K1–K4 on three pages, MAIN for feedback, keys, buttons, master pot |

@@ -122,10 +122,14 @@ if (Test-Path -LiteralPath $report) {
     $info = Get-Content -LiteralPath $report -Raw | ConvertFrom-Json
     $heap = [long]$info.runtime_heap_bytes
     $spare = $heap - [long]$info.minimum_runtime_heap_bytes
-    # Stereo int16 echo at 22.05 kHz: 88.2 bytes per millisecond.
-    $extraMs = [math]::Floor($spare / 88.2)
-    Write-Host ("RAM0 heap left: {0} bytes ({1} above the SDK minimum)." -f $heap, $spare)
-    Write-Host ("The echo cap could grow by about {0} ms: fm1\build.ps1 -EchoMs <current + {0}>" -f $extraMs)
+    # The SDK link check only asks for 49,152 bytes, but the vendor radio and
+    # settings code needs more at run time: the emulator boots with 98.6 KB and
+    # resets in a loop with 94.2 KB. Keep a margin above that cliff.
+    $safeHeap = 100000
+    Write-Host ("RAM0 heap left: {0} bytes ({1} above the SDK minimum, {2} above the {3} safety floor)." -f $heap, $spare, ($heap - $safeHeap), $safeHeap)
+    if (!$ControlBuild -and $heap -lt $safeHeap) {
+        throw ("Only {0} bytes of heap are left; the firmware needs at least {1} to boot. Lower -EchoMs." -f $heap, $safeHeap)
+    }
 }
 Write-Host "Firmware: $out"
 
