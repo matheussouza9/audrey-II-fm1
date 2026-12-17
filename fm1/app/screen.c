@@ -372,7 +372,9 @@ static int lit_key = -1;
 static const char *notice;
 static char notice_text[24];
 static uint32_t notice_until, stats_at;
-static unsigned cpu_peak;
+/* Audio load, % of one block: mean of the last 0.5 s, and the slowest block of
+ * the last 4 s with its split (parameter updates / engine / limiter). */
+static unsigned cpu_avg, cpu_peak, pk_params, pk_engine, pk_limit, hold_windows;
 static uint32_t xruns, xrun_base;
 static uint8_t stats_seen;
 static uint16_t led_state;
@@ -497,7 +499,18 @@ static void draw_screen(void)
         else put_uint(s + strlen(s), (uint32_t)octave);
         text(6, FOOTER_Y, s, 1, DIM);
         if (half) text_center((int)FM1_SCREEN_WIDTH / 2, FOOTER_Y, "!! HALF", 1, AMBER);
+        if (!half) {
+            strcpy(s, "P");
+            put_uint(s + strlen(s), pk_params);
+            append(s, " E");
+            put_uint(s + strlen(s), pk_engine);
+            append(s, " L");
+            put_uint(s + strlen(s), pk_limit);
+            text_center((int)FM1_SCREEN_WIDTH / 2, FOOTER_Y, s, 1, DIM);
+        }
         strcpy(s, "CPU ");
+        put_uint(s + strlen(s), cpu_avg);
+        append(s, "/");
         put_uint(s + strlen(s), cpu_peak);
         append(s, "%");
         text_right((int)FM1_SCREEN_WIDTH - 6, FOOTER_Y, s, 1,
@@ -680,18 +693,32 @@ void groove_screen_control(void)
         for (unsigned k = KEY_COUNT; k-- > 0;)
             if (keys_down & (1U << k)) { set_pitch_from_key(k); break; }
 
-    /* Audio load: peak ISR time as % of one 128-frame block. */
+    /* Audio load: time inside audrey_render per block, from audrey_synth's
+     * profiler (the stock peak_ticks never resets, so it can only climb). */
     if (now - stats_at >= 500U) {
         stats_at = now;
         struct fm1_audio_stats st;
         fm1_audio_stats_read(&st);
-        uint32_t block_ticks = fm1_device_clock() / 1000U * FM1_BLOCK_FRAMES / 44U;
-        unsigned peak = block_ticks ? (unsigned)(st.peak_ticks / (block_ticks / 100U + 1U)) : 0U;
+        struct audrey_load ld;
+        audrey_synth_load_read(&ld);
+        const uint32_t block_ticks = fm1_device_clock() / 1000U * FM1_BLOCK_FRAMES / 44U;
+        const uint32_t unit = block_ticks / 100U + 1U;
+        const unsigned avg = (unsigned)(ld.avg_total / unit), peak = (unsigned)(ld.pk_total / unit);
+        const unsigned before = cpu_avg + cpu_peak + pk_params + pk_engine + pk_limit;
+        if (hold_windows == 0 || peak >= cpu_peak) {
+            cpu_peak = peak;
+            pk_params = (unsigned)(ld.pk_params / unit);
+            pk_engine = (unsigned)(ld.pk_engine / unit);
+            pk_limit = (unsigned)(ld.pk_limit / unit);
+            hold_windows = 8;
+        } else {
+            --hold_windows;
+        }
         if (!stats_seen) { stats_seen = 1; xrun_base = st.overruns; } /* ignore start-up */
         const uint32_t x = st.overruns - xrun_base;
         if (x != xruns) show_notice("AUDIO OVERLOAD", now, 2500U);
-        if (peak != cpu_peak || x != xruns) {
-            cpu_peak = peak;
+        if (avg + cpu_peak + pk_params + pk_engine + pk_limit != before || x != xruns) {
+            cpu_avg = avg;
             xruns = x;
             mark_footer();
         }

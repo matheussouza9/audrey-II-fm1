@@ -52,6 +52,20 @@ float audrey_synth_display_value(unsigned param);
 /* Audio context: render `frames` (multiple of AUDREY_SUBBLOCK) to float L/R. */
 void audrey_synth_render(float *out_l, float *out_r, unsigned frames);
 
+/* Audio load since the last audrey_synth_load_read(), in timer ticks per block.
+ * `avg_*` are means over all blocks in the window. `pk_*` is the slowest block
+ * of the window (`pk_total`) with its own split, so a spike can be blamed on
+ * parameter updates, the engine or the limiter. */
+struct audrey_load {
+    uint32_t blocks;
+    uint32_t avg_total, avg_params, avg_engine, avg_limit;
+    uint32_t pk_total, pk_params, pk_engine, pk_limit;
+    uint32_t handler_calls; /* parameter handlers run in the window (filter/echo/... recomputes) */
+};
+
+/* Control task: copy the window and start a new one. */
+void audrey_synth_load_read(struct audrey_load *out);
+
 #ifdef __cplusplus
 }
 #endif
