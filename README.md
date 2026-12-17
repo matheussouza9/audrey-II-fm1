@@ -50,6 +50,11 @@ https://youtu.be/icYm5FpZtrU
 ### Optional: Stereo I/O Mod
 Audrey II can take external audio input with a small hardware mod. See [doc/stereo-io-mod.md](doc/stereo-io-mod.md).
 
+### M-VAVE FM-1 port
+Audrey II also runs on the M-VAVE FM-1 pocket synth, built on M-VAVE's open-source FM1 Open firmware. It has the
+same engine and parameters, a 1 s echo (the FM-1 has far less RAM), and the controls are spread over encoders,
+keys and an LCD. See [fm1/README.md](fm1/README.md) for controls, building and flashing.
+
 ## Flashing the Daisy Seed
 
 The easiest way to program an assembled Audrey II is with a pre-built binary file.
@@ -84,3 +89,8 @@ This project is licensed under the MIT License. See `LICENSE` for details.
 This project uses code from DaisySP, libDaisy, RtMidi, and RtAudio which are all
 also licensed under the MIT license. The relevant license documentation and
 source code for these can be found in `lib/` as git submodules.
+
+The FM-1 port links against M-VAVE's FM1 Open (`lib/fm1_open`), which is licensed
+under GPL-3.0 with an SDK linking exception, plus a binary SDK under separate terms.
+The FM-1 app files in `fm1/app` and the FM-1 firmware binary follow those terms;
+see [fm1/README.md](fm1/README.md#licensing).
