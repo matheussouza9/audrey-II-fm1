@@ -7,3 +7,6 @@
 [submodule "lib/fm1_open"]
 	path = lib/fm1_open
 	url = https://github.com/m-vave/fm1_open.git
+[submodule "tools/fm1-chiptest"]
+	path = tools/fm1-chiptest
+	url = https://github.com/kidbee85-beep/fm1-chiptest.git

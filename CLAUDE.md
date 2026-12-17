@@ -30,6 +30,12 @@ changed nothing), the LCD wait, the watchdog, the init order.
 
 ## Testing a build
 
+fm1-chiptest lives in the repo as a submodule (`tools/fm1-chiptest`, run
+`git submodule update --init tools/fm1-chiptest`); run it as
+`./tools/fm1-chiptest/fm1-chiptest FILE.fwsc`. It downloads the emulator to
+`~/.cache/fm1-chiptest/` the first time. Keep scratch output in the ignored
+folders (`work/`, `tmp/`, `scratch/`, `shots/`, `downloads/`).
+
 - Always run `fm1-chiptest` on **both** flash chips (Puya P25Q80 `85 60 14` and
   UC25HQ80 `B3 60 14`); never pass `--chips`.
 - A healthy boot looks like stock FM1 Open V14: one chip reset at ~283 ms, then

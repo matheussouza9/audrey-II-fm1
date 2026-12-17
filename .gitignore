@@ -3,3 +3,16 @@
 **/__pycache__
 **/build
 .vscode/*.log
+# Scratch folders for emulator runs and downloaded firmware
+work/
+tmp/
+scratch/
+shots/
+downloads/
+.cache/
+# Emulator screenshots and recordings
+*.ppm
+panel.png
+lcd.png
+# Test firmware pulled from CI runs or other projects
+*.fwsc
