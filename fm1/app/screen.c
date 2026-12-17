@@ -498,18 +498,20 @@ static void draw_about(void)
     strcpy(s, "FM-1 PORT ");
     append(s, AUDREY_VERSION);
     text(6, y, s, 1, WHITE); y += 14;
-    text(6, y, "BUILT ON FM1 OPEN BY M-VAVE", 1, DIM); y += 20;
-    text(6, y, "AUDREY II", 1, GOLD); y += 12;
+    text(6, y, "BUILT ON FM1 OPEN BY M-VAVE", 1, DIM); y += 18;
+    text(6, y, "ORIGINAL AUDREY II", 1, GOLD); y += 12;
     text(6, y, "NICK DONALDSON", 1, WHITE); y += 10;
     text(6, y, "  CONCEPT AND FIRMWARE", 1, DIM); y += 12;
     text(6, y, "ROEY TSEMAH", 1, WHITE); y += 10;
-    text(6, y, "  VISUAL AND HARDWARE DESIGN", 1, DIM); y += 20;
+    text(6, y, "  VISUAL AND HARDWARE DESIGN", 1, DIM); y += 14;
+    text(6, y, "FM-1 PORT", 1, GOLD); y += 12;
+    text(6, y, "MATHEUS SOUZA", 1, WHITE); y += 10;
+    text(6, y, "  PORTED THE FIRMWARE TO THE FM-1", 1, DIM); y += 14;
     text(6, y, "REVERB", 1, GOLD); y += 12;
-    text(6, y, "SEAN COSTELLO VIA DAISYSP", 1, DIM); y += 20;
+    text(6, y, "SEAN COSTELLO VIA DAISYSP", 1, DIM); y += 14;
     text(6, y, "LICENSE", 1, GOLD); y += 12;
-    text(6, y, "MIT ENGINE   GPL-3.0 PANEL UI", 1, DIM); y += 20;
-    text(6, y, "GITHUB.COM/MATHEUSSOUZA9/", 1, GOLD); y += 10;
-    text(6, y, "AUDREY-II-FM1", 1, GOLD);
+    text(6, y, "MIT ENGINE   GPL-3.0 PANEL UI", 1, DIM); y += 14;
+    text(6, y, "GITHUB.COM/MATHEUSSOUZA9/AUDREY-II-FM1", 1, GOLD);
 }
 
 static void draw_screen(void)

@@ -4,4 +4,6 @@
 
 ReverbSc: Sean Costello's Csound `reverbsc` opcode, by way of DaisySP (Electrosmith)
 
+[Matheus Souza](https://github.com/matheussouza9) - ported the firmware to the FM-1
+
 FM-1 port: built on [FM1 Open](https://github.com/m-vave/fm1_open) by M-VAVE
