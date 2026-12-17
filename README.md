@@ -152,8 +152,7 @@ You can pass the toolchain path with `-Toolchain C:\JL\pi32` instead of setting 
 3. Makes three edits to `app/board/audio.c` so the audio interrupt calls `audrey_render()` instead of the stock
    instrument. The build stops if any edit doesn't match exactly once, for example after an FM1 Open update.
 4. Runs FM1 Open's own `sdk/Build.ps1 -FirmwareOnly`. That script checks the SDK and toolchain, checks that the
-   audio code sits in fast RAM, and requires at least 48 KB of RAM left for the heap. Audrey's build adds a
-   stricter 100 KB floor (see Echo length vs RAM below).
+   audio code sits in fast RAM, and requires enough RAM left for the heap.
 5. Copies the result to `fm1/build/Audrey-II-FM1.fwsc` and prints how much RAM is left.
 6. With `-SourceUrl`, fills [`fm1/web/Loader.html.in`](fm1/web/Loader.html.in) with the firmware, the original V15
    image, FM1 Open's `sdk/WebUpdate.js` flashing script and the license notices. The result is a single
@@ -161,18 +160,15 @@ You can pass the toolchain path with `-Toolchain C:\JL\pi32` instead of setting 
 
 ### Echo length vs RAM
 
-The FM-1 has about 511 KB of RAM, shared with FM1 Open. The echo is capped at **250 ms**. FM1 Open's link check only
-asks for 49,152 bytes of heap, but the vendor radio and settings code needs more than that to start. In the
-[fm1-emu](https://github.com/joakimeriksson/fm1-emu) emulator a build with 98.6 KB of heap (350 ms) boots, while
-94.2 KB (400 ms) resets in a loop with no audio. v0.1.0 shipped with 850 ms (55 KB of heap) and never booted there.
-250 ms leaves about 107 KB, and `build.ps1` refuses to produce a build with less than 100 KB. To change the echo
+The echo is capped at **250 ms**. The FM-1 has limited RAM that it shares with FM1 Open, and a longer echo
+leaves the firmware too little to start. The build stops with a message if there isn't enough left. To try another
 length:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File fm1\build.ps1 -EchoMs 300
 ```
 
-Each extra 100 ms of stereo echo costs 8.8 KB. If the build stops with *"Only … bytes of heap are left"*, lower
+Each extra 100 ms of echo costs 8.8 KB of RAM. If the build stops with *"Only … bytes of heap are left"*, lower
 `-EchoMs`.
 
 ## Testing
