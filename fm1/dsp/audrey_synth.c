@@ -52,7 +52,7 @@ const float audrey_default_norm[AUDREY_PARAM_COUNT] = {
 
 /* ---- Load profiler (audio writes, control reads and requests a reset) ---- */
 static struct {
-    volatile uint32_t blocks, sum_total, sum_params, sum_engine, sum_limit;
+    volatile uint32_t blocks, sum_total, sum_params, sum_engine, sum_limit, sum_reverb, sum_echo;
     volatile uint32_t pk_total, pk_params, pk_engine, pk_limit, handler_calls;
 } prof;
 static volatile int prof_reset;
@@ -177,7 +177,7 @@ AUDREY_INLINE void limit_block(float *buf, unsigned n, float *peak_state)
 AUDREY_AUDIO_CODE void audrey_synth_render(float *out_l, float *out_r, unsigned frames)
 {
     if (prof_reset) {
-        prof.blocks = prof.sum_total = prof.sum_params = prof.sum_engine = prof.sum_limit = 0;
+        prof.blocks = prof.sum_total = prof.sum_params = prof.sum_engine = prof.sum_limit = prof.sum_reverb = prof.sum_echo = 0;
         prof.pk_total = prof.pk_params = prof.pk_engine = prof.pk_limit = prof.handler_calls = 0;
         prof_reset = 0;
     }
@@ -195,6 +195,10 @@ AUDREY_AUDIO_CODE void audrey_synth_render(float *out_l, float *out_r, unsigned 
     limit_block(out_l, frames, &limiter_peak[0]);
     limit_block(out_r, frames, &limiter_peak[1]);
     const uint32_t t_limit = ticks_since(l0), total = ticks_since(t0);
+    uint32_t t_rv, t_ec;
+    audrey_engine_prof_take(&t_rv, &t_ec);
+    prof.sum_reverb += t_rv;
+    prof.sum_echo += t_ec;
     prof.blocks++;
     prof.sum_total += total;
     prof.sum_params += t_params;
@@ -217,6 +221,8 @@ void audrey_synth_load_read(struct audrey_load *out)
     out->avg_params = prof.sum_params / n;
     out->avg_engine = prof.sum_engine / n;
     out->avg_limit = prof.sum_limit / n;
+    out->avg_reverb = prof.sum_reverb / n;
+    out->avg_echo = prof.sum_echo / n;
     out->pk_total = prof.pk_total;
     out->pk_params = prof.pk_params;
     out->pk_engine = prof.pk_engine;

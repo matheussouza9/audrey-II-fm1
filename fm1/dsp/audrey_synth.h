@@ -59,6 +59,7 @@ void audrey_synth_render(float *out_l, float *out_r, unsigned frames);
 struct audrey_load {
     uint32_t blocks;
     uint32_t avg_total, avg_params, avg_engine, avg_limit;
+    uint32_t avg_reverb, avg_echo; /* parts of avg_engine (includes the timer reads themselves) */
     uint32_t pk_total, pk_params, pk_engine, pk_limit;
     uint32_t handler_calls; /* parameter handlers run in the window (filter/echo/... recomputes) */
 };

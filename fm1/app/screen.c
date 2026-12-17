@@ -375,6 +375,7 @@ static uint32_t notice_until, stats_at;
 /* Audio load, % of one block: mean of the last 0.5 s, and the slowest block of
  * the last 4 s with its split (parameter updates / engine / limiter). */
 static unsigned cpu_avg, cpu_peak, pk_params, pk_engine, pk_limit, hold_windows;
+static unsigned avg_reverb, avg_echo, avg_rest, stock_peak;
 static uint32_t xruns, xrun_base;
 static uint8_t stats_seen;
 static uint16_t led_state;
@@ -500,19 +501,20 @@ static void draw_screen(void)
         text(6, FOOTER_Y, s, 1, DIM);
         if (half) text_center((int)FM1_SCREEN_WIDTH / 2, FOOTER_Y, "!! HALF", 1, AMBER);
         if (!half) {
-            strcpy(s, "P");
-            put_uint(s + strlen(s), pk_params);
+            strcpy(s, "R");
+            put_uint(s + strlen(s), avg_reverb);
             append(s, " E");
-            put_uint(s + strlen(s), pk_engine);
-            append(s, " L");
-            put_uint(s + strlen(s), pk_limit);
+            put_uint(s + strlen(s), avg_echo);
+            append(s, " K");
+            put_uint(s + strlen(s), avg_rest);
             text_center((int)FM1_SCREEN_WIDTH / 2, FOOTER_Y, s, 1, DIM);
         }
         strcpy(s, "CPU ");
         put_uint(s + strlen(s), cpu_avg);
         append(s, "/");
         put_uint(s + strlen(s), cpu_peak);
-        append(s, "%");
+        append(s, " S");
+        put_uint(s + strlen(s), stock_peak);
         text_right((int)FM1_SCREEN_WIDTH - 6, FOOTER_Y, s, 1,
                    xruns ? RED : (cpu_peak > 75 ? AMBER : DIM));
     }
@@ -714,6 +716,14 @@ void groove_screen_control(void)
         } else {
             --hold_windows;
         }
+        stock_peak = (unsigned)(st.peak_ticks / unit);
+        avg_reverb = (unsigned)(ld.avg_reverb / unit);
+        avg_echo = (unsigned)(ld.avg_echo / unit);
+        {
+            const unsigned eng = (unsigned)(ld.avg_engine / unit);
+            avg_rest = eng > avg_reverb + avg_echo ? eng - avg_reverb - avg_echo : 0;
+        }
+        mark_footer();
         if (!stats_seen) { stats_seen = 1; xrun_base = st.overruns; } /* ignore start-up */
         const uint32_t x = st.overruns - xrun_base;
         if (x != xruns) show_notice("AUDIO OVERLOAD", now, 2500U);
