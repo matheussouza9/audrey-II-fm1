@@ -12,7 +12,7 @@ interrupt, the panel and the screen. The original Audrey II, for the Daisy Seed 
 > engine, and the panel code against a simulated FM-1 (see [Testing](#testing)). The firmware itself has not been
 > built with the JieLi toolchain or run on a real FM-1 yet. **Back up your FM-1 in the Workbench before flashing.**
 
-<img src="doc/img/fm1/ui-loop.png" width="240" alt="LOOP page"> <img src="doc/img/fm1/ui-echo.png" width="240" alt="ECHO page">
+<img src="doc/img/fm1/ui-string.png" width="240" alt="STRING page">
 
 _The vortex beckons you. With trembling fingers, you ever so gently turn the mysterious knob within.
 Gently, at first, the engine stirs and the arcane beast within awakens. Your pulse quickens.
@@ -54,35 +54,42 @@ saturating, warping repeats. A limiter sits at the very end.
 
 Audrey powers up silent. Turn **MAIN** (feedback gain) up to wake it.
 
-The seven encoders have two pages. **FX** switches between them.
+The screen looks like the Audrey II panel: white knobs, gold rings and the panel's own labels. Along the bottom it
+always shows four knobs, one above each of the FM-1's **K1–K4**, in the same left-to-right order. They work in
+three pages that follow the signal flow. **FX** steps to the next page, and **E1** steps either way.
 
-| Encoder | **LOOP** page | **ECHO** page |
-|---|---|---|
-| MAIN | Feedback gain (the "big knob") | – |
-| E1 | Pitch (string frequency) | – |
-| E2 | Body (feedback delay length) | – |
-| K1 | Lowpass | Echo send |
-| K2 | Highpass | Echo time |
-| K3 | Reverb mix | Echo feedback |
-| K4 | Reverb decay | Output level (into the limiter) |
+| | K1 | K2 | K3 | K4 |
+|---|---|---|---|---|
+| **STRING** | FEEDBACK | FREQUENCY | BODY | VOL |
+| **TONE** | HIGHPASS | LOWPASS | DRY-WET (reverb) | DECAY (reverb) |
+| **DELAY** | MIX (echo send) | REPEATS (echo feedback) | TIME | **!!** half-time switch |
+
+**MAIN** is feedback gain on every page, so the "big knob" is always under your hand. On the STRING page K1 is
+feedback too.
+
+<img src="doc/img/fm1/ui-string.png" width="240" alt="STRING page"> <img src="doc/img/fm1/ui-tone.png" width="240" alt="TONE page"> <img src="doc/img/fm1/ui-delay.png" width="240" alt="DELAY page">
+
+The top half shows the last knob you touched, large, with its full name, exact value and which knob and page it
+lives on. Around it, the feedback vortex lights up ring by ring as feedback rises.
 
 | Button / control | Action |
 |---|---|
-| **FX** | Switch page (LED on = ECHO page) |
-| **PLAY** | Half-time echo (LED on = halved) |
+| **FX** | Next page (LED on = TONE or DELAY page) |
+| **E1** | Previous / next page |
+| **PLAY** | Toggle **!!**, the half-time echo (LED on = halved). K4 on the DELAY page does the same |
 | **OCT− / OCT+** | Keyboard octave, −3 to 0. The default is −2, so the keys span F1 to G3 |
-| Note keys | Set the string pitch chromatically. It glides, like turning the pitch encoder |
-| **GLO** (hold) | Fine adjustment while turning an encoder |
-| **HOME** (hold) + turn | Reset that parameter to its power-up value |
+| Note keys | Set the string pitch chromatically. It glides, like turning FREQUENCY |
+| **GLO** (hold) | Fine adjustment while turning a knob |
+| **HOME** (hold) + turn | Reset that parameter to its power-up value (for **!!**: off) |
 | MASTER pot | FM-1 master volume |
 
-The screen shows every value on the current page. The footer shows the echo mode, the keyboard octave and the
-**peak audio CPU** (as a % of one 128-sample block). **AUDIO OVERLOAD** appears if the audio interrupt ever
-misses its deadline.
+The footer shows the keyboard octave, **!! HALF** while the echo is halved, and the **peak audio CPU** (as a % of
+one 128-sample block). **AUDIO OVERLOAD** appears if the audio interrupt ever misses its deadline.
 
-Encoder names follow FM1 Open's numbering (`encoders[0..6]`), and their physical positions haven't been checked
-on hardware yet. If a knob turns out to sit somewhere unexpected, change the `encoder` column of the `page_loop`
-and `page_echo` tables in [`fm1/app/screen.c`](fm1/app/screen.c).
+K1–K4 are `encoders[2..5]`, MAIN is `encoders[6]` and E1 is `encoders[0]`, which is how FM1 Open's own screens
+use them. Their physical positions haven't been checked on hardware yet. If a knob turns out to sit somewhere
+unexpected, change `ENC_E1`, `ENC_K1` or `ENC_MAIN` in [`fm1/app/screen.c`](fm1/app/screen.c). The page contents
+are the `pages` table in the same file.
 
 There is no MIDI control of Audrey's parameters. Audio goes out through the FM-1's normal output path, including USB audio.
 
@@ -177,7 +184,7 @@ The FM-1 forces some changes compared with the original Daisy hardware:
 | Echo | 5 s, float, full rate | **1 s** by default, 16-bit, half rate (22.05 kHz), stereo |
 | Reverb and body delay | float | 24-bit float (packed) |
 | Audio input | optional stereo mod | none (the FM-1 has no analogue input) |
-| Controls | 11 pots and a toggle | 7 encoders on two pages, keys, buttons, master pot |
+| Controls | 11 pots and a toggle | K1–K4 on three pages, MAIN for feedback, keys, buttons, master pot |
 
 The signal flow, parameter ranges and curves are the same as the original.
 
@@ -196,7 +203,7 @@ Nobody has run this on a real FM-1 yet. To do:
 
 - [ ] The firmware links (the RAM fits) and flashes through the Workbench.
 - [ ] Silent at boot. The feedback swell behaves like the Daisy unit.
-- [ ] Every encoder, page and key works, and the knob positions match the on-screen labels.
+- [ ] Every encoder, page and key works, and K1–K4 on the screen line up with the physical knobs.
 - [ ] The footer CPU stays under ~60%, and no **AUDIO OVERLOAD** appears with heavy settings.
 - [ ] USB audio carries the output. The MASTER pot works.
 - [ ] Incoming MIDI and Workbench project operations don't hang the panel. The stock instrument is never rendered,

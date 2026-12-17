@@ -89,34 +89,70 @@ int main(int argc, char **argv)
     groove_screen_init();
     dump(dir, "ui_boot");
 
-    /* MAIN encoder (index 6) drives feedback gain: +60 detents at 1% */
+    /* STRING page. MAIN encoder (index 6) drives feedback gain. */
     for (int i = 0; i < 20; ++i) { next.encoders[6] = 3; poll(1); }
     expect("feedback after 20x3 fast detents", audrey_synth_get(AUDREY_FEEDBACK_GAIN), 1.0f); /* clamps */
     next.buttons = 1U << 7; /* GLO held: fine */
     next.encoders[6] = -50; poll(1);
     next.buttons = 0; poll(1);
     expect("feedback after fine -50", audrey_synth_get(AUDREY_FEEDBACK_GAIN), 0.9f);
+    next.encoders[2] = -10; poll(1); /* K1 on STRING is feedback too */
+    expect("feedback from K1 (fast)", audrey_synth_get(AUDREY_FEEDBACK_GAIN), 0.6f);
+    float vol = audrey_synth_get(AUDREY_OUTPUT_VOLUME);
+    next.encoders[5] = -2; poll(1); /* K4 = vol */
+    expect("vol from K4", audrey_synth_get(AUDREY_OUTPUT_VOLUME), vol - 0.02f);
 
     /* Key 11 (E4 on the panel) at octave -2 -> MIDI 64-24 = 40 */
     next.keys = 1U << 11; poll(1); next.keys = 0; poll(1);
     expect("pitch from key", audrey_synth_get(AUDREY_FREQUENCY), (40.0f - 16.0f) / 56.0f);
     if (!led[14 + 11]) { printf("FAIL key LED not lit\n"); ++failures; }
     next.knob = 1023; poll(1); /* master notice */
-    dump(dir, "ui_loop");
+    dump(dir, "ui_string");
 
-    /* FX -> echo page; K2 (index 3) = echo time */
+    /* FX -> TONE: K3 (index 4) = reverb mix */
+    press(2);
+    if (!led[2]) { printf("FAIL FX LED off on TONE page\n"); ++failures; }
+    float mix = audrey_synth_get(AUDREY_REVERB_MIX);
+    next.encoders[4] = 10; poll(1);
+    expect("reverb mix from K3 on TONE (fast)", audrey_synth_get(AUDREY_REVERB_MIX), mix + 0.3f);
+    float lpf = audrey_synth_get(AUDREY_FEEDBACK_LPF);
+    next.encoders[3] = -3; poll(1); /* K2 = lowpass, fast detents */
+    expect("lowpass from K2 on TONE", audrey_synth_get(AUDREY_FEEDBACK_LPF), lpf - 0.09f);
+    clock_ms += 2000; poll(1);
+    dump(dir, "ui_tone");
+
+    /* FX -> DELAY: K3 (index 4) = echo time, K4 (index 5) = !! */
     press(2);
     float before = audrey_synth_get(AUDREY_ECHO_TIME);
-    next.encoders[3] = 5; poll(1);
-    expect("echo time +5 detents", audrey_synth_get(AUDREY_ECHO_TIME), before + 0.15f);
-    next.encoders[6] = 4; poll(1); /* MAIN is unused on the echo page */
-    expect("feedback unchanged on echo page", audrey_synth_get(AUDREY_FEEDBACK_GAIN), 0.9f);
-    press(12); /* PLAY: half time */
-    if (!audrey_synth_half_time() || !led[12]) { printf("FAIL half time toggle\n"); ++failures; }
-    next.buttons = 1U << 8; next.encoders[3] = 1; poll(1); next.buttons = 0; poll(1); /* HOME+turn: reset */
+    next.encoders[4] = 5; poll(1);
+    expect("echo time +5 fast detents", audrey_synth_get(AUDREY_ECHO_TIME), before + 0.15f);
+    next.encoders[6] = 4; poll(1); /* MAIN stays feedback on every page */
+    expect("feedback from MAIN on DELAY", audrey_synth_get(AUDREY_FEEDBACK_GAIN), 0.72f);
+    next.encoders[2] = 20; poll(1); /* K1 = delay mix (echo send) */
+    expect("delay mix from K1", audrey_synth_get(AUDREY_ECHO_SEND), 0.6f);
+    next.encoders[3] = 3; poll(1); /* K2 = repeats */
+    expect("repeats from K2", audrey_synth_get(AUDREY_ECHO_FEEDBACK), audrey_default_norm[AUDREY_ECHO_FEEDBACK] + 0.09f);
+    next.encoders[5] = 1; poll(1);
+    if (!audrey_synth_half_time() || !led[12]) { printf("FAIL !! on from K4\n"); ++failures; }
+    dump(dir, "ui_delay");
+    next.encoders[5] = -1; poll(1);
+    if (audrey_synth_half_time()) { printf("FAIL !! off from K4\n"); ++failures; }
+    press(12); /* PLAY toggles !! too */
+    if (!audrey_synth_half_time() || !led[12]) { printf("FAIL !! from PLAY\n"); ++failures; }
+    next.buttons = 1U << 8; next.encoders[4] = 1; poll(1); next.buttons = 0; poll(1); /* HOME+turn: reset */
     expect("echo time reset", audrey_synth_get(AUDREY_ECHO_TIME), audrey_default_norm[AUDREY_ECHO_TIME]);
-    clock_ms += 2000; poll(1);
-    dump(dir, "ui_echo");
+
+    /* FX wraps to STRING; E1 steps pages both ways. */
+    press(2);
+    if (led[2]) { printf("FAIL FX LED on STRING page\n"); ++failures; }
+    next.encoders[0] = -1; poll(1); /* STRING -> DELAY */
+    before = audrey_synth_get(AUDREY_ECHO_TIME);
+    next.encoders[4] = 1; poll(1);
+    expect("E1 back to DELAY", audrey_synth_get(AUDREY_ECHO_TIME), before + 0.01f);
+    next.encoders[0] = 1; poll(1); /* DELAY -> STRING */
+    float body = audrey_synth_get(AUDREY_FEEDBACK_BODY);
+    next.encoders[4] = 1; poll(1); /* K3 on STRING = body */
+    expect("E1 forward to STRING", audrey_synth_get(AUDREY_FEEDBACK_BODY), body + 0.01f);
 
     printf(failures ? "UI simulation: %d failures\n" : "UI simulation OK\n", failures);
     return failures ? 1 : 0;
