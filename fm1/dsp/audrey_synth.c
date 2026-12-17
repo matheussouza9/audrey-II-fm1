@@ -31,7 +31,7 @@ static const param_spec specs[AUDREY_PARAM_COUNT] = {
     [AUDREY_REVERB_MIX]     = {0.0f, 0.0f, 1.0f, 0.05f, MAP_LINEAR, audrey_engine_set_reverb_mix},
     [AUDREY_REVERB_DECAY]   = {0.2f, 0.2f, 1.0f, 0.05f, MAP_LINEAR, audrey_engine_set_reverb_feedback},
     [AUDREY_ECHO_SEND]      = {0.0f, 0.0f, 1.0f, 0.05f, MAP_EXP, audrey_engine_set_echo_send},
-    [AUDREY_ECHO_TIME]      = {0.5f, 0.05f, AUDREY_ECHO_MAX_S, 0.1f, MAP_EXP, audrey_engine_set_echo_time},
+    [AUDREY_ECHO_TIME]      = {0.1f, 0.05f, AUDREY_ECHO_MAX_S, 0.1f, MAP_EXP, audrey_engine_set_echo_time},
     [AUDREY_ECHO_FEEDBACK]  = {0.0f, 0.0f, 1.5f, 0.05f, MAP_LINEAR, audrey_engine_set_echo_feedback},
     [AUDREY_OUTPUT_VOLUME]  = {0.5f, 0.0f, 1.0f, 0.05f, MAP_EXP, audrey_engine_set_output_level},
 };
@@ -45,7 +45,7 @@ const float audrey_default_norm[AUDREY_PARAM_COUNT] = {
     [AUDREY_REVERB_MIX]    = 0.3f,
     [AUDREY_REVERB_DECAY]  = 0.6f,
     [AUDREY_ECHO_SEND]     = 0.0f,
-    [AUDREY_ECHO_TIME]     = 0.5f,
+    [AUDREY_ECHO_TIME]     = 0.3536f, /* 0.1 s: 0.05 + n*n*(max - 0.05) at max 0.45 s; redo if AUDREY_ECHO_MAX_MS changes */
     [AUDREY_ECHO_FEEDBACK] = 0.3f,
     [AUDREY_OUTPUT_VOLUME] = 0.7f,
 };

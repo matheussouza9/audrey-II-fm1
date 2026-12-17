@@ -9,7 +9,8 @@
 #   release  Tags only, after test passes: GitHub pre-release with the files.
 #   pages    Tags only, after test passes: the loader page on GitHub Pages.
 #
-# - Run it by hand (Actions > CI > Run workflow) to get the firmware and the
+# - It runs on every pull request (and on manual runs: Actions > CI > Run
+#   workflow, which also takes an echo cap), and gives the firmware and the
 #   standalone loader page as build artifacts, tested.
 # - Push a tag named v* (for example v0.1.0) to build, test and publish.
 #
@@ -23,11 +24,24 @@ on:
       echo_ms:
         description: Echo length cap in ms (0 = the default in fm1/dsp/audrey_config.h)
         default: "0"
+  pull_request:
   push:
     tags: ["v*"]
 
+# A newer push to the same pull request replaces its run in progress. The event
+# name is in the group so a PR run never cancels a manual or tag run.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
+
+env:
+  # Heap left in RAM0 after linking. The vendor radio code needs ~96 KB at run
+  # time (the emulator resets forever at 94.2 KB, boots at 98.6 KB; see
+  # CLAUDE.md). Keep in step with $safeHeap in fm1/build.ps1.
+  MIN_HEAP_BYTES: "100000"
 
 jobs:
   build:
@@ -77,6 +91,19 @@ jobs:
           if (Test-Path $report) { Copy-Item $report (Join-Path $dist 'firmware-report.json') }
           Get-ChildItem $dist | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name } |
             Tee-Object -FilePath (Join-Path $dist 'SHA256SUMS.txt')
+
+      # Independent of build.ps1: fails if the report is missing or the heap is short.
+      - name: Check the heap left
+        shell: pwsh
+        run: |
+          $report = 'dist/firmware-report.json'
+          if (!(Test-Path $report)) { throw "$report is missing, so the heap left cannot be checked." }
+          $heap = [long](Get-Content $report -Raw | ConvertFrom-Json).runtime_heap_bytes
+          $min = [long]$env:MIN_HEAP_BYTES
+          $line = "Heap left: $heap bytes (minimum $min, margin $($heap - $min))."
+          Write-Host $line
+          "### Heap left`n$line" | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+          if ($heap -lt $min) { throw "Only $heap bytes of heap are left; the firmware needs at least $min to boot." }
 
       # Link maps (address -> function), for reading emulator traces such as the PC histogram.
       - name: Keep the link map
@@ -204,6 +231,12 @@ jobs:
         with:
           name: Audrey-II-FM1
           path: dist
+      # The report in the artifact being published, checked again on its own.
+      - name: Refuse a build with too little heap
+        run: |
+          heap=$(jq -er '.runtime_heap_bytes' dist/firmware-report.json) || { echo "dist/firmware-report.json is missing or has no heap figure"; exit 1; }
+          echo "Heap left: $heap bytes (minimum $MIN_HEAP_BYTES)"
+          [ "$heap" -ge "$MIN_HEAP_BYTES" ] || { echo "Only $heap bytes of heap left; refusing to release."; exit 1; }
       - name: Publish the pre-release
         env:
           GH_TOKEN: ${{ github.token }}

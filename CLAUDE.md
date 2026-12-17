@@ -21,7 +21,11 @@ Bisect, fm1-emu on the UC25HQ80 flash chip, 800 ms run, echo cap vs heap:
 | 650 ms | 72.1 KB | no reset, no audio |
 | 850 ms | 55 KB | resets forever |
 
-The pass point is a cliff, not a slope. The default is 250 ms (~107 KB) and
+The table is from before the `fm_factory.c` trim, which gave back 16.3 KB:
+450 ms then leaves 106 KB and boots, so the pass point follows the heap, not
+the echo length.
+
+The pass point is a cliff, not a slope. The default is 450 ms (~106 KB, since `fm1/app/fm_factory.c` stopped expanding the 16 KB FM bank into RAM; run 50144379064 passed both chips) and
 `fm1/build.ps1` refuses to produce a build with less than 100 KB of heap. Each
 extra 100 ms of echo costs 8.8 KB. Stock FM1 Open V14 has ~246 KB of heap.
 
