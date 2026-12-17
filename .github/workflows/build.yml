@@ -42,10 +42,24 @@ jobs:
 
           # The installer is Inno Setup. Unpack it with innoextract; if that can't
           # read this Inno version, run the installer silently instead.
+          # Pick the toolchain whose files match FM1 Open's sdk/manifest.json, and
+          # report mismatches so a changed JieLi download is easy to spot.
+          $expected = (Get-Content lib/fm1_open/sdk/manifest.json -Raw | ConvertFrom-Json).external_toolchain.files
           function Find-Toolchain([string[]]$dirs) {
-            Get-ChildItem $dirs -Recurse -Filter clang.exe -ErrorAction SilentlyContinue |
+            $candidates = Get-ChildItem $dirs -Recurse -Filter clang.exe -ErrorAction SilentlyContinue |
               Where-Object { Test-Path (Join-Path $_.DirectoryName 'pi32v2-ld.exe') } |
-              ForEach-Object { Split-Path $_.DirectoryName -Parent } | Select-Object -First 1
+              ForEach-Object { Split-Path $_.DirectoryName -Parent }
+            foreach ($c in $candidates) {
+              $bad = @($expected.PSObject.Properties | Where-Object {
+                $f = Join-Path $c $_.Name
+                !(Test-Path $f) -or (Get-FileHash $f -Algorithm SHA256).Hash.ToLower() -ne $_.Value })
+              Write-Host ("{0}: {1} of {2} files differ from sdk/manifest.json" -f $c, $bad.Count, @($expected.PSObject.Properties).Count)
+              $bad | Select-Object -First 15 | ForEach-Object {
+                $f = Join-Path $c $_.Name
+                $got = if (Test-Path $f) { (Get-FileHash $f -Algorithm SHA256).Hash.ToLower() } else { 'missing' }
+                Write-Host "  $($_.Name): want $($_.Value) got $got" }
+              if ($bad.Count -eq 0) { return $c }
+            }
           }
           $unpacked = Join-Path $env:RUNNER_TEMP 'jl'
           choco install innoextract -y --no-progress | Out-Null
