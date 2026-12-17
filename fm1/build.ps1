@@ -55,6 +55,13 @@ New-Item -ItemType Directory -Force -Path $src | Out-Null
 Get-ChildItem -LiteralPath $upstream -Force | Where-Object { $_.Name -notin @('.git', 'build') } |
     ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $src -Recurse -Force }
 
+# The release label: the tag in CI, else git describe. Shown on the Audrey screen
+# and on the loader page.
+if (!$Version) {
+    $Version = (& git -C $repo describe --tags --always 2>$null)
+    if ($LASTEXITCODE -ne 0 -or !$Version) { $Version = 'dev' }
+}
+
 if (!$ControlBuild) {
     # 2. Overlay: Audrey UI (replaces app/screen.c), render glue and the DSP.
     $app = Join-Path $src 'app'
@@ -62,8 +69,17 @@ if (!$ControlBuild) {
     Copy-Item -Path (Join-Path $here 'dsp/*.c') -Destination $app -Force
     Copy-Item -Path (Join-Path $here 'dsp/*.h') -Destination $app -Force
 
+    $config = Join-Path $app 'audrey_config.h'
+    $label = ([regex]::Replace($Version, '[^A-Za-z0-9.\-]', ''))
+    if ($label.Length -gt 12) { $label = $label.Substring(0, 12) }
+    if (!$label) { $label = 'dev' }
+    $text = [IO.File]::ReadAllText($config)
+    $patched = [regex]::Replace($text, '(?m)^#define AUDREY_VERSION\s+".*"\s*$', "#define AUDREY_VERSION        `"$label`"")
+    if ($patched -eq $text -and $label -ne 'dev') { throw 'AUDREY_VERSION line not found in audrey_config.h.' }
+    [IO.File]::WriteAllText($config, $patched)
+    Write-Host "Version label on screen: $label"
+
     if ($EchoMs -gt 0) {
-        $config = Join-Path $app 'audrey_config.h'
         $text = [IO.File]::ReadAllText($config)
         $text = [regex]::Replace($text, '(?m)^#define AUDREY_ECHO_MAX_MS\s+\d+\s*$', "#define AUDREY_ECHO_MAX_MS    $EchoMs")
         # The SDK link check (>= 48 KB heap left) replaces the estimate.
@@ -173,10 +189,6 @@ if ($ControlBuild) {
         $notices += "`n===== $($item[0]) =====`n" + [IO.File]::ReadAllText($item[1])
     }
 
-    if (!$Version) {
-        $Version = (& git -C $repo describe --tags --always 2>$null)
-        if ($LASTEXITCODE -ne 0 -or !$Version) { $Version = 'dev' }
-    }
     $buildInfo = [ordered]@{version = $Version} | ConvertTo-Json -Compress
 
     $utf8 = New-Object Text.UTF8Encoding $false

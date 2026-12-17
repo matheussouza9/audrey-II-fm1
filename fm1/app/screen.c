@@ -439,6 +439,7 @@ static void draw_screen(void)
 
     /* Header: name, page title and page dots */
     text(6, 5, "AUDREY II", 2, GOLD);
+    text(6 + (int)text_width("AUDREY II", 2) + 6, 12, AUDREY_VERSION, 1, DIM); /* small, on the title's baseline */
     text_right((int)FM1_SCREEN_WIDTH - 6, 5, pages[page].title, 1, WHITE);
     for (unsigned p = 0; p < PAGE_COUNT; ++p)
         fill((int)FM1_SCREEN_WIDTH - 10 - (int)(PAGE_COUNT - 1 - p) * 9, 16, 4, 4, p == page ? GOLD : TRACK);

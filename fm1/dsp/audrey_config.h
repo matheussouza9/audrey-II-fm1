@@ -39,6 +39,10 @@
  * 107 KB. fm1/build.ps1 prints the heap after every link and refuses to
  * produce a build below 100 KB.
  * Override with -DAUDREY_ECHO_MAX_MS=... (also raise AUDREY_RAM_BUDGET). */
+/* Release label shown beside the title. fm1/build.ps1 replaces this line with
+ * the tag (or dev-<sha>); keep it to 12 characters or fewer, A-Z a-z 0-9 . - */
+#define AUDREY_VERSION        "dev"
+
 #ifndef AUDREY_ECHO_MAX_MS
 #define AUDREY_ECHO_MAX_MS    250
 #endif
