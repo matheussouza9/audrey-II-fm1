@@ -107,7 +107,8 @@ jobs:
           # submodules, so the page also names FM1 Open in its notices.
           $ref = if ($env:GITHUB_REF -like 'refs/tags/v*') { "refs/tags/$env:GITHUB_REF_NAME" } else { $env:GITHUB_SHA }
           $sourceUrl = "https://github.com/$env:GITHUB_REPOSITORY/archive/$ref.zip"
-          & ./fm1/build.ps1 -EchoMs $echo -AcceptToolchainFiles $accept -SourceUrl $sourceUrl
+          $version = if ($env:GITHUB_REF -like 'refs/tags/v*') { $env:GITHUB_REF_NAME } else { 'dev-' + $env:GITHUB_SHA.Substring(0, 7) }
+          & ./fm1/build.ps1 -EchoMs $echo -AcceptToolchainFiles $accept -SourceUrl $sourceUrl -Version $version
           if (!$?) { throw 'fm1/build.ps1 failed.' }
 
       - name: Collect files

@@ -26,7 +26,10 @@ param(
     [string[]]$AcceptToolchainFiles = @(),
     # HTTPS URL of the matching source archive. When set, also builds the standalone
     # loader page that has this firmware built in (shown on the page: the firmware is GPL).
-    [string]$SourceUrl = $env:FM1_SOURCE_URL
+    [string]$SourceUrl = $env:FM1_SOURCE_URL,
+    # Release version shown on the loader page next to the build hash (for example v1.1.0).
+    # Defaults to `git describe`, else "dev".
+    [string]$Version = ''
 )
 $ErrorActionPreference = 'Stop'
 
@@ -159,12 +162,18 @@ if ($SourceUrl) {
         $notices += "`n===== $($item[0]) =====`n" + [IO.File]::ReadAllText($item[1])
     }
 
+    if (!$Version) {
+        $Version = (& git -C $repo describe --tags --always 2>$null)
+        if ($LASTEXITCODE -ne 0 -or !$Version) { $Version = 'dev' }
+    }
+    $buildInfo = [ordered]@{version = $Version} | ConvertTo-Json -Compress
+
     $utf8 = New-Object Text.UTF8Encoding $false
     $page = [IO.File]::ReadAllText((Join-Path $here 'web/Loader.html.in'))
     $parts = [ordered]@{
         '/*FM1_SOURCE_URL*/' = [Net.WebUtility]::HtmlEncode($SourceUrl)
         '/*FM1_NOTICES*/'    = [Net.WebUtility]::HtmlEncode(($notices -join "`n"))
-        '/*FM1_PAYLOAD*/'    = 'const FM1_PACKAGE = ' + $package + ';'
+        '/*FM1_PAYLOAD*/'    = 'const FM1_PACKAGE = ' + $package + ";`nconst FM1_BUILD = " + $buildInfo + ';'
         '/*FM1_I18N*/'       = [IO.File]::ReadAllText((Join-Path $upstream 'sdk/I18n.js'))
         '/*FM1_SCRIPT*/'     = [IO.File]::ReadAllText((Join-Path $upstream 'sdk/WebUpdate.js'))
     }

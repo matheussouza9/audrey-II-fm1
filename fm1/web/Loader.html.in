@@ -98,7 +98,7 @@ footer{position:relative;margin-top:24px;display:flex;flex-wrap:wrap;gap:8px 24p
   <section class="card" aria-labelledby="h-fw">
     <h2 id="h-fw" class="caps"><span>Firmware</span></h2>
     <div class="choice" role="radiogroup" aria-label="Firmware to write">
-      <label><input type="radio" name="target" value="audrey" checked><strong>Audrey II</strong>
+      <label><input type="radio" name="target" value="audrey" checked><strong>Audrey II</strong> <span id="audrey-ver" class="caps" style="margin-left:6px"></span>
         <small id="audrey-detail">loading…</small></label>
       <label><input type="radio" name="target" value="stock"><strong>Original V15</strong> <span class="note">(M-VAVE stock)</span>
         <small>Go back to the factory firmware. Restores the 128 factory voices.</small></label>
@@ -257,6 +257,7 @@ footer{position:relative;margin-top:24px;display:flex;flex-wrap:wrap;gap:8px 24p
       if(typeof FM1_PACKAGE==='undefined'||!FM1_PACKAGE)throw Error('This page has no firmware inside. Download the loader again.');
       const [a,s]=await Promise.all([FM1Web.prepare(FM1_PACKAGE),FM1_PACKAGE.stock?FM1Web.prepare(FM1_PACKAGE.stock):undefined]);
       audrey=a;stock=s;pkg=a;
+      $('audrey-ver').textContent=(typeof FM1_BUILD!=='undefined'&&FM1_BUILD.version)||'';
       $('audrey-detail').textContent='build '+a.build_id.slice(0,16)+' · '+(a.bytes/1024).toFixed(0)+' KiB · built on FM1 Open '+a.release_version;
       if(!s)document.querySelector('input[value=stock]').closest('label').hidden=true;
       status(navigator.requestMIDIAccess?'Firmware checked. Connect the FM-1.':'This browser has no Web MIDI. Use Chrome or Edge on a computer.');
