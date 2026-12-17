@@ -1,0 +1,54 @@
+# Audrey II for the M-VAVE FM-1: notes for future sessions
+
+## RAM / heap is the boot-critical budget (found 2026-12-17)
+
+FM1 Open's link check only requires 49,152 bytes of heap, but the vendor radio
+calibration and settings code needs about 96 KB at run time. Below that the
+firmware asks for a chip reset (the `PR_PWR` register, not the watchdog) every
+~271 ms and never reaches `fm1_audio_start`: no audio, display never turns on.
+
+v0.1.0 shipped with an 850 ms echo (55 KB of heap) and boot-looped in fm1-emu.
+
+Bisect, fm1-emu on the UC25HQ80 flash chip, 800 ms run, echo cap vs heap:
+
+| Echo | Heap | Result |
+|---|---|---|
+| 200 ms | 112 KB | boots like stock |
+| 350 ms | 98.6 KB | boots |
+| 400 ms | 94.2 KB | resets forever |
+| 450 ms | 89.8 KB | resets forever |
+| 500 ms | 85.4 KB | resets forever (every 124 ms) |
+| 650 ms | 72.1 KB | no reset, no audio |
+| 850 ms | 55 KB | resets forever |
+
+The pass point is a cliff, not a slope. The default is 250 ms (~107 KB) and
+`fm1/build.ps1` refuses to produce a build with less than 100 KB of heap. Each
+extra 100 ms of echo costs 8.8 KB. Stock FM1 Open V14 has ~246 KB of heap.
+
+Ruled out: the settings-storage (VM) size (padding the image to stock's size
+changed nothing), the LCD wait, the watchdog, the init order.
+
+## Testing a build
+
+- Always run `fm1-chiptest` on **both** flash chips (Puya P25Q80 `85 60 14` and
+  UC25HQ80 `B3 60 14`); never pass `--chips`.
+- A healthy boot looks like stock FM1 Open V14: one chip reset at ~283 ms, then
+  audio halves > 0 and `display_on=true`. A reset every ~271 ms is the heap bug.
+- Useful emulator switches: `FM1_RESET_TRACE=1` (who asked for each reset),
+  `FM1_FLASH_TRACE=1`, `--break-pc ADDR` with `FM1_BREAK_PCS`, `--watch ADDR`,
+  `--steps N` (prints the last PCs). Map addresses come from the CI `link-maps`
+  artifact.
+- The CI input `stock_control` builds stock FM1 Open V14 as a control; the
+  `echo_ms` input builds a different echo cap without a commit.
+- Never flash the only FM-1 until the emulator boot test passes on both chips.
+  Recovery routes are in the README.
+
+## Workflow
+
+- The user's login shell is fish: write loops as `for ...; ...; end`.
+- Pushes use the `matheussouza9` gh token over HTTPS (the SSH remote belongs to
+  another account): `git -c credential.helper= -c "http.extraheader=Authorization: Basic $(printf 'x-access-token:%s' "$(gh auth token)" | base64 -w0)" push https://github.com/matheussouza9/audrey-II-fm1.git <ref>`
+- Commit as Matheus Souza `6036320+matheussouza9@users.noreply.github.com`
+  (no global git identity is configured).
+- Releases: delete the GitHub release and remote tag, re-create the annotated
+  tag, push (CI builds the release and the GitHub Pages loader page).
