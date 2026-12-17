@@ -124,8 +124,8 @@ The release also has `Audrey-II-FM1-<version>.fwsc`, the bare firmware image, fo
   [JieLi's toolchain page](https://doc.zh-jieli.com/Tools/zh-cn/dev_tools/dev_env/jl_toolchain.html).
 - Git, to fetch the FM1 Open submodule.
 
-Every push of a `v*` tag builds the firmware on GitHub Actions ([`build.yml`](.github/workflows/build.yml)) and
-publishes it as a pre-release. You can also run that workflow by hand from the Actions tab. To build on your own
+Every push of a `v*` tag builds the firmware on GitHub Actions ([`build.yml`](.github/workflows/build.yml)), tests it
+in the emulator on both FM-1 flash chips, and only then publishes it as a pre-release. You can also run that workflow by hand from the Actions tab. To build on your own
 Windows machine:
 
 ### Build

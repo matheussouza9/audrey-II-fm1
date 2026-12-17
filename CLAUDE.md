@@ -49,6 +49,17 @@ folders (`work/`, `tmp/`, `scratch/`, `shots/`, `downloads/`).
 - Never flash the only FM-1 until the emulator boot test passes on both chips.
   Recovery routes are in the README.
 
+## CI (`.github/workflows/build.yml`, display name "CI")
+
+Jobs: `build` (Windows, firmware + loader page + link maps) -> `test` (Linux,
+fm1-chiptest on both chips, emulator pinned by SHA-256) -> `release` and `pages`
+(tags only; they need `test` to pass). `control` (manual `stock_control` input)
+builds stock FM1 Open V14 for comparison. The JieLi toolchain setup is the
+composite action `.github/actions/jieli-toolchain`; it caches the unpacked
+toolchain (key `jieli-toolchain-v1-<hash of lib/fm1_open/sdk/manifest.json>`;
+bump `v1` to force a re-download). Run it with
+`gh workflow run build.yml --ref main -f echo_ms=250 -f stock_control=true`.
+
 ## Look at the screen
 
 When designing or changing the UI (`fm1/app/screen.c`, `audrey_render.c`), render

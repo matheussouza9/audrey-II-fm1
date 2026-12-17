@@ -1,0 +1,101 @@
+name: JieLi PI32v2 toolchain
+description: >
+  Puts JieLi's PI32v2 toolchain (clang + pi32v2-ld) on the runner and exports
+  FM1_PI32_TOOLCHAIN (and FM1_ACCEPT_TOOLCHAIN_FILES when JieLi's current
+  download has rebuilt executables). The unpacked toolchain is cached, so the
+  installer is only downloaded when FM1 Open's sdk/manifest.json changes (or the
+  key below is bumped). Needs lib/fm1_open checked out. Windows runners only.
+
+runs:
+  using: composite
+  steps:
+    # Bump "v1" to force a fresh download, for example if JieLi re-uploads a
+    # different build under the same link.
+    - name: Restore the cached toolchain
+      id: cache
+      uses: actions/cache@v4
+      with:
+        path: ${{ runner.temp }}/jl
+        key: jieli-toolchain-v1-${{ hashFiles('lib/fm1_open/sdk/manifest.json') }}
+
+    - name: Download and unpack the toolchain (cache miss)
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: pwsh
+      env:
+        # JieLi's public download link (from doc.zh-jieli.com, linked by FM1 Open's README).
+        JL_TOOLCHAIN_URL: https://pkgman.jieliapp.com/s/win-toolchain
+      run: |
+        $installer = Join-Path $env:RUNNER_TEMP 'jl-toolchain.exe'
+        curl.exe -fsSL --retry 3 -o $installer $env:JL_TOOLCHAIN_URL
+        if ($LASTEXITCODE -ne 0) { throw 'Toolchain download failed.' }
+        Write-Host ("Installer: {0} bytes, sha256 {1}" -f (Get-Item $installer).Length, (Get-FileHash $installer -Algorithm SHA256).Hash)
+
+        # The installer is Inno Setup: unpack it with innoextract (running it
+        # silently waits on a dialog).
+        # Pick the toolchain whose files match FM1 Open's sdk/manifest.json, and
+        # report mismatches so a changed JieLi download is easy to spot.
+        $accepted = @('bin/clang.exe', 'bin/pi32v2-ld.exe', 'bin/LLVMgold.dll', 'bin/llvm-ar.exe', 'bin/llvm-objcopy.exe')
+        $expected = (Get-Content lib/fm1_open/sdk/manifest.json -Raw | ConvertFrom-Json).external_toolchain.files
+        $script:acceptedFiles = @()
+        function Find-Toolchain([string[]]$dirs) {
+          $candidates = Get-ChildItem $dirs -Recurse -Filter clang.exe -ErrorAction SilentlyContinue |
+            Where-Object { Test-Path (Join-Path $_.DirectoryName 'pi32v2-ld.exe') } |
+            ForEach-Object { Split-Path $_.DirectoryName -Parent }
+          foreach ($c in $candidates) {
+            $bad = @($expected.PSObject.Properties | Where-Object {
+              $f = Join-Path $c $_.Name
+              !(Test-Path $f) -or (Get-FileHash $f -Algorithm SHA256).Hash.ToLower() -ne $_.Value })
+            Write-Host ("{0}: {1} of {2} files differ from sdk/manifest.json" -f $c, $bad.Count, @($expected.PSObject.Properties).Count)
+            $bad | Select-Object -First 15 | ForEach-Object {
+              $f = Join-Path $c $_.Name
+              $got = if (Test-Path $f) { (Get-FileHash $f -Algorithm SHA256).Hash.ToLower() } else { 'missing' }
+              Write-Host "  $($_.Name): want $($_.Value) got $got" }
+            if ($bad.Count -eq 0) { return $c }
+            # JieLi's current 2.5.3 download has rebuilt copies of exactly these
+            # executables (same clang 4.0.1). Accept them and nothing else.
+            $names = @($bad | ForEach-Object Name)
+            if (!($names | Where-Object { $_ -notin $accepted })) {
+              Write-Warning ("Accepting JieLi's current builds of: {0}" -f ($names -join ', '))
+              $script:acceptedFiles = $names
+              return $c
+            }
+          }
+        }
+        $unpacked = Join-Path $env:RUNNER_TEMP 'jl'
+        choco install innoextract -y --no-progress | Out-Null
+        innoextract --info $installer
+        innoextract -e -s -d $unpacked $installer
+        if ($LASTEXITCODE -ne 0) { throw 'innoextract could not unpack the toolchain installer.' }
+        $root = Find-Toolchain @($unpacked)
+        # Diagnostics: compiler version and code signatures of the executables.
+        Get-ChildItem $unpacked -Recurse -Filter clang.exe | ForEach-Object {
+          Write-Host "== $($_.FullName)"
+          & $_.FullName --version 2>&1 | Select-Object -First 3 | ForEach-Object { "  $_" }
+          Get-ChildItem $_.DirectoryName -Include *.exe, *.dll -Recurse:$false -File | Where-Object Name -in @('clang.exe','llvm-ar.exe','llvm-nm.exe','llvm-objcopy.exe','LLVMgold.dll','pi32v2-ld.exe') | ForEach-Object {
+            $sig = Get-AuthenticodeSignature $_.FullName
+            "  {0,-18} {1,10} bytes  {2:yyyy-MM-dd}  signature: {3} {4}" -f $_.Name, $_.Length, $_.LastWriteTime, $sig.Status, $sig.SignerCertificate.Subject }
+        }
+        if (!$root) {
+          Write-Host 'clang.exe files found:'
+          Get-ChildItem $unpacked -Recurse -Filter clang.exe -ErrorAction SilentlyContinue | ForEach-Object FullName
+          Get-ChildItem $unpacked -Recurse -Depth 2 -ErrorAction SilentlyContinue | Select-Object -First 80 | ForEach-Object FullName
+          throw 'No PI32v2 toolchain (bin/clang.exe + bin/pi32v2-ld.exe) found.'
+        }
+        # Remember where the toolchain is (relative to the cached folder) and
+        # which files were accepted, so a cache hit can export the same values.
+        $base = (Resolve-Path $unpacked).Path
+        $relative = (Resolve-Path $root).Path.Substring($base.Length).TrimStart('\', '/')
+        [ordered]@{ root = $relative; accept = @($script:acceptedFiles) } | ConvertTo-Json |
+          Set-Content -Encoding utf8 (Join-Path $unpacked 'fm1-toolchain.json')
+
+    - name: Export the toolchain location
+      shell: pwsh
+      run: |
+        $base = Join-Path $env:RUNNER_TEMP 'jl'
+        $info = Get-Content (Join-Path $base 'fm1-toolchain.json') -Raw | ConvertFrom-Json
+        $root = if ($info.root) { Join-Path $base $info.root } else { $base }
+        if (!(Test-Path (Join-Path $root 'bin/clang.exe'))) { throw "Toolchain missing at $root (broken cache? bump the key in the action)." }
+        Write-Host "Toolchain: $root"
+        "FM1_PI32_TOOLCHAIN=$root" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+        $accept = @($info.accept | Where-Object { $_ })
+        if ($accept) { "FM1_ACCEPT_TOOLCHAIN_FILES=$($accept -join ',')" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV }

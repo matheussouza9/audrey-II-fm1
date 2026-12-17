@@ -1,13 +1,21 @@
-# Builds the Audrey II firmware for the M-VAVE FM-1 on Windows (FM1 Open's
-# build needs Windows and the JieLi PI32v2 toolchain).
+# Audrey II for the M-VAVE FM-1: build, test, publish.
 #
-# - Run it by hand (Actions > Build > Run workflow) to get the firmware and the
-#   standalone loader page as a build artifact.
-# - Push a tag named v* (for example v0.1.0) to build it and publish a GitHub pre-release.
+#   build    Windows: compiles the firmware with FM1 Open's build and JieLi's
+#            toolchain (cached) and collects the firmware, the loader page and
+#            the link maps.
+#   control  Windows, on request: builds stock FM1 Open V14 for comparison.
+#   test     Linux: runs fm1-chiptest (boot, save and reboot) on BOTH flash
+#            chips, Puya P25Q80 and UC25HQ80, in the FM-1 emulator.
+#   release  Tags only, after test passes: GitHub pre-release with the files.
+#   pages    Tags only, after test passes: the loader page on GitHub Pages.
+#
+# - Run it by hand (Actions > CI > Run workflow) to get the firmware and the
+#   standalone loader page as build artifacts, tested.
+# - Push a tag named v* (for example v0.1.0) to build, test and publish.
 #
 # The online FM1 Workbench cannot load a .fwsc, so the file to flash from is
 # Audrey-II-FM1-Loader-<version>.html (a loader page with Audrey built in).
-name: Build
+name: CI
 
 on:
   workflow_dispatch:
@@ -23,17 +31,13 @@ on:
     tags: ["v*"]
 
 permissions:
-  contents: write
-  pages: write
-  id-token: write
+  contents: read
 
 jobs:
   build:
     runs-on: windows-latest
-    env:
-      # JieLi's public download link (from doc.zh-jieli.com, linked by FM1 Open's README).
-      # FM1 Open's build checks every toolchain file against sdk/manifest.json.
-      JL_TOOLCHAIN_URL: https://pkgman.jieliapp.com/s/win-toolchain
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
     steps:
       - uses: actions/checkout@v4
 
@@ -41,66 +45,15 @@ jobs:
         shell: pwsh
         run: git submodule update --init lib/fm1_open
 
-      - name: Get the JieLi toolchain
+      - uses: ./.github/actions/jieli-toolchain
+
+      - name: Name this build
+        id: meta
         shell: pwsh
         run: |
-          $installer = Join-Path $env:RUNNER_TEMP 'jl-toolchain.exe'
-          curl.exe -fsSL --retry 3 -o $installer $env:JL_TOOLCHAIN_URL
-          if ($LASTEXITCODE -ne 0) { throw 'Toolchain download failed.' }
-          Write-Host ("Installer: {0} bytes, sha256 {1}" -f (Get-Item $installer).Length, (Get-FileHash $installer -Algorithm SHA256).Hash)
-
-          # The installer is Inno Setup: unpack it with innoextract (running it
-          # silently waits on a dialog).
-          # Pick the toolchain whose files match FM1 Open's sdk/manifest.json, and
-          # report mismatches so a changed JieLi download is easy to spot.
-          $accepted = @('bin/clang.exe', 'bin/pi32v2-ld.exe', 'bin/LLVMgold.dll', 'bin/llvm-ar.exe', 'bin/llvm-objcopy.exe')
-          $expected = (Get-Content lib/fm1_open/sdk/manifest.json -Raw | ConvertFrom-Json).external_toolchain.files
-          function Find-Toolchain([string[]]$dirs) {
-            $candidates = Get-ChildItem $dirs -Recurse -Filter clang.exe -ErrorAction SilentlyContinue |
-              Where-Object { Test-Path (Join-Path $_.DirectoryName 'pi32v2-ld.exe') } |
-              ForEach-Object { Split-Path $_.DirectoryName -Parent }
-            foreach ($c in $candidates) {
-              $bad = @($expected.PSObject.Properties | Where-Object {
-                $f = Join-Path $c $_.Name
-                !(Test-Path $f) -or (Get-FileHash $f -Algorithm SHA256).Hash.ToLower() -ne $_.Value })
-              Write-Host ("{0}: {1} of {2} files differ from sdk/manifest.json" -f $c, $bad.Count, @($expected.PSObject.Properties).Count)
-              $bad | Select-Object -First 15 | ForEach-Object {
-                $f = Join-Path $c $_.Name
-                $got = if (Test-Path $f) { (Get-FileHash $f -Algorithm SHA256).Hash.ToLower() } else { 'missing' }
-                Write-Host "  $($_.Name): want $($_.Value) got $got" }
-              if ($bad.Count -eq 0) { return $c }
-              # JieLi's current 2.5.3 download has rebuilt copies of exactly these
-              # executables (same clang 4.0.1). Accept them and nothing else.
-              $names = @($bad | ForEach-Object Name)
-              if (!($names | Where-Object { $_ -notin $accepted })) {
-                Write-Warning ("Accepting JieLi's current builds of: {0}" -f ($names -join ', '))
-                "FM1_ACCEPT_TOOLCHAIN_FILES=$($names -join ',')" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
-                return $c
-              }
-            }
-          }
-          $unpacked = Join-Path $env:RUNNER_TEMP 'jl'
-          choco install innoextract -y --no-progress | Out-Null
-          innoextract --info $installer
-          innoextract -e -s -d $unpacked $installer
-          if ($LASTEXITCODE -ne 0) { throw 'innoextract could not unpack the toolchain installer.' }
-          $root = Find-Toolchain @($unpacked)
-          # Diagnostics: compiler version and code signatures of the executables.
-          Get-ChildItem $unpacked -Recurse -Filter clang.exe | ForEach-Object {
-            Write-Host "== $($_.FullName)"
-            & $_.FullName --version 2>&1 | Select-Object -First 3 | ForEach-Object { "  $_" }
-            Get-ChildItem $_.DirectoryName -Include *.exe, *.dll -Recurse:$false -File | Where-Object Name -in @('clang.exe','llvm-ar.exe','llvm-nm.exe','llvm-objcopy.exe','LLVMgold.dll','pi32v2-ld.exe') | ForEach-Object {
-              $sig = Get-AuthenticodeSignature $_.FullName
-              "  {0,-18} {1,10} bytes  {2:yyyy-MM-dd}  signature: {3} {4}" -f $_.Name, $_.Length, $_.LastWriteTime, $sig.Status, $sig.SignerCertificate.Subject }
-          }
-          if (!$root) {
-            Write-Host 'clang.exe files found:'
-            Get-ChildItem $unpacked -Recurse -Filter clang.exe -ErrorAction SilentlyContinue | ForEach-Object FullName
-            Get-ChildItem $unpacked -Recurse -Depth 2 -ErrorAction SilentlyContinue | Select-Object -First 80 | ForEach-Object FullName
-            throw 'No PI32v2 toolchain (bin/clang.exe + bin/pi32v2-ld.exe) found.'
-          }
-          Write-Host "Toolchain: $root"
-          "FM1_PI32_TOOLCHAIN=$root" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          $version = if ($env:GITHUB_REF -like 'refs/tags/v*') { $env:GITHUB_REF_NAME } else { 'dev-' + $env:GITHUB_SHA.Substring(0, 7) }
+          "version=$version" | Out-File -Append -Encoding utf8 $env:GITHUB_OUTPUT
+          Write-Host "Version: $version"
 
       - name: Build firmware
         shell: pwsh
@@ -111,15 +64,14 @@ jobs:
           # submodules, so the page also names FM1 Open in its notices.
           $ref = if ($env:GITHUB_REF -like 'refs/tags/v*') { "refs/tags/$env:GITHUB_REF_NAME" } else { $env:GITHUB_SHA }
           $sourceUrl = "https://github.com/$env:GITHUB_REPOSITORY/archive/$ref.zip"
-          $version = if ($env:GITHUB_REF -like 'refs/tags/v*') { $env:GITHUB_REF_NAME } else { 'dev-' + $env:GITHUB_SHA.Substring(0, 7) }
-          & ./fm1/build.ps1 -EchoMs $echo -AcceptToolchainFiles $accept -SourceUrl $sourceUrl -Version $version
+          & ./fm1/build.ps1 -EchoMs $echo -AcceptToolchainFiles $accept -SourceUrl $sourceUrl -Version '${{ steps.meta.outputs.version }}'
           if (!$?) { throw 'fm1/build.ps1 failed.' }
 
       - name: Collect files
         shell: pwsh
         run: |
           $dist = New-Item -ItemType Directory -Force dist
-          $version = if ($env:GITHUB_REF -like 'refs/tags/v*') { $env:GITHUB_REF_NAME } else { 'dev-' + $env:GITHUB_SHA.Substring(0, 7) }
+          $version = '${{ steps.meta.outputs.version }}'
           Copy-Item fm1/build/Audrey-II-FM1.fwsc (Join-Path $dist "Audrey-II-FM1-$version.fwsc")
           Copy-Item fm1/build/Audrey-II-FM1-Loader.html (Join-Path $dist "Audrey-II-FM1-Loader-$version.html")
           Copy-Item lib/fm1_open/LICENSE.md (Join-Path $dist 'FM1-OPEN-LICENSE.md')
@@ -129,11 +81,6 @@ jobs:
           if (Test-Path $report) { Copy-Item $report (Join-Path $dist 'firmware-report.json') }
           Get-ChildItem $dist | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name } |
             Tee-Object -FilePath (Join-Path $dist 'SHA256SUMS.txt')
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Audrey-II-FM1
-          path: dist/
 
       # Link maps (address -> function), for reading emulator traces such as the PC histogram.
       - name: Keep the link map
@@ -152,49 +99,134 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
+          name: Audrey-II-FM1
+          path: dist/
+      - uses: actions/upload-artifact@v4
+        with:
           name: pages-site
           path: pages/
-
-      # After the files above are collected: the stock build overwrites fm1/build/fm1_src.
-      - name: Build stock FM1 Open (control)
-        if: github.event_name == 'workflow_dispatch' && inputs.stock_control
-        shell: pwsh
-        run: |
-          $accept = @($env:FM1_ACCEPT_TOOLCHAIN_FILES -split ',' | Where-Object { $_ })
-          & ./fm1/build.ps1 -ControlBuild -AcceptToolchainFiles $accept
-          if (!$?) { throw 'Stock build failed.' }
-          New-Item -ItemType Directory -Force control | Out-Null
-          Copy-Item fm1/build/FM1-Open-stock.fwsc control/FM1-Open-V14-stock.fwsc
-          (Get-FileHash control/FM1-Open-V14-stock.fwsc -Algorithm SHA256).Hash.ToLower() + '  FM1-Open-V14-stock.fwsc' | Set-Content control/SHA256SUMS.txt
-          $map = 'fm1/build/fm1_src/build/dx7/sdk.map'
-          if (Test-Path $map) { Copy-Item $map maps/open-stock-sdk.map }
-
-      - uses: actions/upload-artifact@v4
-        if: github.event_name == 'workflow_dispatch' && inputs.stock_control
-        with:
-          name: FM1-Open-stock-control
-          path: control/
-
       - uses: actions/upload-artifact@v4
         with:
           name: link-maps
           path: maps/
           if-no-files-found: ignore
 
-      - name: Publish pre-release
-        if: startsWith(github.ref, 'refs/tags/v')
+  # Stock FM1 Open V14, built the same way, to compare emulator results.
+  control:
+    if: github.event_name == 'workflow_dispatch' && inputs.stock_control
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch FM1 Open
         shell: pwsh
+        run: git submodule update --init lib/fm1_open
+      - uses: ./.github/actions/jieli-toolchain
+      - name: Build stock FM1 Open
+        shell: pwsh
+        run: |
+          $accept = @($env:FM1_ACCEPT_TOOLCHAIN_FILES -split ',' | Where-Object { $_ })
+          & ./fm1/build.ps1 -ControlBuild -AcceptToolchainFiles $accept
+          if (!$?) { throw 'Stock build failed.' }
+          New-Item -ItemType Directory -Force control, maps | Out-Null
+          Copy-Item fm1/build/FM1-Open-stock.fwsc control/FM1-Open-V14-stock.fwsc
+          (Get-FileHash control/FM1-Open-V14-stock.fwsc -Algorithm SHA256).Hash.ToLower() + '  FM1-Open-V14-stock.fwsc' | Set-Content control/SHA256SUMS.txt
+          $map = 'fm1/build/fm1_src/build/dx7/sdk.map'
+          if (Test-Path $map) { Copy-Item $map maps/open-stock-sdk.map }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FM1-Open-stock-control
+          path: control/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: link-maps-stock
+          path: maps/
+          if-no-files-found: ignore
+
+  # fm1-chiptest (the tools/fm1-chiptest submodule) runs the firmware unchanged
+  # in the FM-1 emulator on both flash chips: boot, save, reboot. A failure here
+  # stops the release and the Pages deploy. Never pass --chips: both always run.
+  test:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      # The emulator build the tool downloads by default, pinned by hash here.
+      EMU_VERSION: "0.5.1"
+      EMU_SHA256: 2b4b5cc89bc42edc91dc64830b912633bde35b5fb8a66c173341ed9a851917b7
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch fm1-chiptest
+        run: git submodule update --init tools/fm1-chiptest
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: Audrey-II-FM1
+          path: dist
+
+      - name: Get the emulator (checked against a pinned hash)
+        run: |
+          name="fm1-emu-${EMU_VERSION}-linux-x86_64"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/emu.tar.gz" \
+            "https://github.com/joakimeriksson/fm1-emu/releases/download/v${EMU_VERSION}/${name}.tar.gz"
+          echo "${EMU_SHA256}  $RUNNER_TEMP/emu.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/emu"
+          tar -xzf "$RUNNER_TEMP/emu.tar.gz" -C "$RUNNER_TEMP/emu" --strip-components=1
+          ls "$RUNNER_TEMP/emu"
+
+      - name: Run fm1-chiptest on both flash chips
+        run: |
+          set -o pipefail
+          firmware=$(ls dist/Audrey-II-FM1-*.fwsc)
+          python3 tools/fm1-chiptest/fm1-chiptest --firmware "$firmware" \
+            --emu-dir "$RUNNER_TEMP/emu" --json chiptest.json | tee chiptest.txt
+
+      - name: Show the result on the run page
+        if: always()
+        run: |
+          {
+            echo '### fm1-chiptest'
+            echo '```'
+            cat chiptest.txt 2>/dev/null || echo 'no report'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chiptest-report
+          path: |
+            chiptest.txt
+            chiptest.json
+          if-no-files-found: ignore
+
+  release:
+    needs: [build, test]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Audrey-II-FM1
+          path: dist
+      - name: Publish the pre-release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create $env:GITHUB_REF_NAME --prerelease --title "Audrey II for FM-1 $env:GITHUB_REF_NAME" `
-            --notes-file fm1/release-notes.md (Get-ChildItem dist | ForEach-Object FullName)
+          gh release create "$GITHUB_REF_NAME" --prerelease --title "Audrey II for FM-1 $GITHUB_REF_NAME" \
+            --notes-file fm1/release-notes.md dist/*
 
   # Publishes the loader page at https://<owner>.github.io/<repo>/ for release tags.
   pages:
-    needs: build
+    needs: [build, test]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
