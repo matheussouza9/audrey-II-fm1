@@ -95,11 +95,11 @@ There is no MIDI control of Audrey's parameters. Audio goes out through the FM-1
 
 ## Flashing
 
-1. Download `Audrey-II-FM1.fwsc` from the [latest release](https://github.com/matheussouza9/audrey-II-fm1/releases),
+1. Download `Audrey-II-FM1-<version>.fwsc` from the [latest release](https://github.com/matheussouza9/audrey-II-fm1/releases),
    or build it yourself (below).
 2. Open the [FM1 Workbench](https://open.m-vave.com/fm1-workbench) in Chrome or Edge and connect the FM-1 over USB.
 3. **Back up** your projects, samples and DX7 voices.
-4. Update with `Audrey-II-FM1.fwsc`, and keep the device powered while it writes.
+4. Update with `Audrey-II-FM1-<version>.fwsc`, and keep the device powered while it writes.
 5. To go back, use the Workbench to install stock firmware (original V15) or FM1 Open again.
 
 ## Building the firmware

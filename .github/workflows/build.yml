@@ -105,7 +105,8 @@ jobs:
         shell: pwsh
         run: |
           $dist = New-Item -ItemType Directory -Force dist
-          Copy-Item fm1/build/Audrey-II-FM1.fwsc $dist
+          $version = if ($env:GITHUB_REF -like 'refs/tags/v*') { $env:GITHUB_REF_NAME } else { 'dev-' + $env:GITHUB_SHA.Substring(0, 7) }
+          Copy-Item fm1/build/Audrey-II-FM1.fwsc (Join-Path $dist "Audrey-II-FM1-$version.fwsc")
           Copy-Item lib/fm1_open/LICENSE.md (Join-Path $dist 'FM1-OPEN-LICENSE.md')
           Copy-Item lib/fm1_open/THIRD_PARTY.md (Join-Path $dist 'FM1-OPEN-THIRD_PARTY.md')
           Copy-Item LICENSE (Join-Path $dist 'AUDREY-II-LICENSE.txt')

@@ -7,9 +7,9 @@ Audrey II, the feedback drone synth, as firmware for the **M-VAVE FM-1**, built 
 
 ## Install
 
-1. Download `Audrey-II-FM1.fwsc` below.
+1. Download `Audrey-II-FM1-<version>.fwsc` below.
 2. Open the [FM1 Workbench](https://open.m-vave.com/fm1-workbench) in Chrome or Edge and connect the FM-1 over USB.
-3. Back up, then update with `Audrey-II-FM1.fwsc`. Keep the device powered while it writes.
+3. Back up, then update with `Audrey-II-FM1-<version>.fwsc`. Keep the device powered while it writes.
 
 ## Playing it
 
@@ -28,7 +28,7 @@ for everything else.
 
 ## Files
 
-- `Audrey-II-FM1.fwsc`: the firmware.
+- `Audrey-II-FM1-<version>.fwsc`: the firmware.
 - `firmware-report.json`: FM1 Open's build report (RAM and flash use).
 - `SHA256SUMS.txt`: checksums.
 - License files: the firmware includes FM1 Open (GPL-3.0 with the FM1 SDK linking exception) and M-VAVE's binary
