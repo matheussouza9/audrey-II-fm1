@@ -158,6 +158,14 @@ You can pass the toolchain path with `-Toolchain C:\JL\pi32` instead of setting 
    image, FM1 Open's `sdk/WebUpdate.js` flashing script and the license notices. The result is a single
    `Audrey-II-FM1-Loader.html`. It has no synth simulator, unlike FM1 Open's own Workbench page.
 
+### How the release is built
+
+Releases are built by GitHub Actions from the tagged commit with JieLi's PI32v2 toolchain 2.5.3 (clang 4.0.1), from
+JieLi's public download. JieLi's current download has rebuilt copies of five toolchain programs (`clang.exe`,
+`pi32v2-ld.exe`, `LLVMgold.dll`, `llvm-ar.exe`, `llvm-objcopy.exe`) whose checksums differ from the ones FM1 Open
+pins, so the build accepts those five. Every other toolchain file, and all of FM1 Open's SDK, memory and link
+checks, passed as normal.
+
 ### Echo length vs RAM
 
 The echo is capped at **450 ms**. The FM-1 has limited RAM that it shares with FM1 Open, and a longer echo
