@@ -52,6 +52,13 @@ int groove_master_update(unsigned adc)
 unsigned fm1_engine_output_level(void) { return master_level; }
 void fm1_audio_stats_read(struct fm1_audio_stats *s) { memset(s, 0, sizeof *s); s->peak_ticks = 9000; }
 uint32_t fm1_device_clock(void) { return 24000000U; }
+/* BLE API: only referenced by screen.c to keep it linked. */
+int fm1_ble_scan(void) { return 0; }
+int fm1_ble_connect(unsigned index) { (void)index; return 0; }
+int fm1_ble_disconnect(void) { return 0; }
+void fm1_ble_get_status(struct fm1_ble_status *status) { memset(status, 0, sizeof *status); }
+int fm1_ble_get_device(unsigned index, struct fm1_ble_device *device) { (void)index; (void)device; return -1; }
+void fm1_bluetooth_get_status(struct fm1_bluetooth_status *status) { memset(status, 0, sizeof *status); }
 
 /* ---- helpers ---- */
 static void poll(unsigned times)

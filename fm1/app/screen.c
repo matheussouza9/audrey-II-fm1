@@ -596,11 +596,22 @@ static void turn(uint8_t param, int delta, int fine, int reset)
     audrey_synth_set(param, audrey_synth_get(param) + (float)delta * step);
 }
 
+/* FM1 Open's build requires the BLE MIDI host API to stay in the firmware
+ * (the stock UI's Bluetooth page calls it). Audrey has no Bluetooth page, so
+ * reference it here: BLE MIDI keeps working and the SDK link check passes. */
+typedef void (*keep_fn)(void);
+static const keep_fn volatile keep_linked[] = {
+    (keep_fn)fm1_ble_scan, (keep_fn)fm1_ble_connect, (keep_fn)fm1_ble_disconnect,
+    (keep_fn)fm1_ble_get_status, (keep_fn)fm1_ble_get_device, (keep_fn)fm1_bluetooth_get_status,
+};
+static volatile uintptr_t keep_sink;
+
 /* ---- SDK entry points --------------------------------------------------- */
 
 void groove_screen_init(void)
 {
     audrey_render_init(); /* idempotent; the audio start path calls it too */
+    for (unsigned i = 0; i < sizeof keep_linked / sizeof keep_linked[0]; ++i) keep_sink ^= (uintptr_t)keep_linked[i];
     page = 0;
     focus = AUDREY_FEEDBACK_GAIN;
     octave = -2; /* keys F3..G5 -> F1..G3, around Audrey's default E2 */
