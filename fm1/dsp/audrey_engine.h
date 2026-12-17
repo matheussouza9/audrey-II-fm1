@@ -99,6 +99,10 @@ typedef struct {
 
 void audrey_engine_init(audrey_engine *e, float sample_rate);
 
+/* Load profiler: timer ticks spent in the reverb and the echo since the last
+ * call (audio context). */
+void audrey_engine_prof_take(uint32_t *reverb_ticks, uint32_t *echo_ticks);
+
 /* Control-rate setters: same units as the Daisy Engine. */
 void audrey_engine_set_string_pitch(audrey_engine *e, float note);
 void audrey_engine_set_feedback_gain(audrey_engine *e, float gain_dbfs);

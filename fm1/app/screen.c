@@ -16,6 +16,9 @@
  *   E1         : previous / next page
  *   FX         : next page             PLAY : toggle !! (half-time echo)
  *   OCT- / OCT+: keyboard octave       GLO (hold): fine adjust
+ *   GLO (tap)  : global menu (DEBUG, ABOUT pages, chosen with E1 or FX like the
+ *                main pages). HOME goes back to the panel. The LED of the
+ *                current side stays on: GLO in the menu, HOME on the panel.
  *   HOME (hold) + knob: reset that parameter to its power-up value
  *   Keys       : set string pitch chromatically
  *   MASTER pot : FM-1 master volume (unchanged SDK behaviour)
@@ -372,7 +375,23 @@ static int lit_key = -1;
 static const char *notice;
 static char notice_text[24];
 static uint32_t notice_until, stats_at;
-static unsigned cpu_peak;
+/* Audio load, % of one block: mean of the last 0.5 s, and the slowest block of
+ * the last 4 s with its split (parameter updates / engine / limiter). */
+static unsigned cpu_avg, cpu_peak, hold_windows;
+/* Debug page figures, all % of one 128-frame block. */
+static struct {
+    unsigned reverb, echo, rest, params, limit; /* averages over the last 0.5 s */
+    unsigned pk_params, pk_engine, pk_limit;    /* split of the slowest block (4 s) */
+    unsigned sdk_peak;                          /* stock peak since boot */
+    unsigned handlers;                          /* parameter recomputes in the window */
+    unsigned check;                             /* changes when any figure changes */
+} dbg;
+enum { VIEW_PANEL, VIEW_DEBUG, VIEW_ABOUT };
+static uint8_t view, glo_used;           /* view: VIEW_* */
+static uint8_t global_page = VIEW_DEBUG; /* last global page shown */
+static unsigned battery_raw;   /* smoothed ADC, 0..1023 */
+static int battery_seen;
+static uint32_t previous_glo;
 static uint32_t xruns, xrun_base;
 static uint8_t stats_seen;
 static uint16_t led_state;
@@ -431,6 +450,72 @@ static void short_value(unsigned param, char out[16])
     }
 }
 
+/* Debug page: where the audio time goes. One row = label, bar, percent of the
+ * time available for one 128-frame block (so 100% is an audio dropout). */
+static void debug_row(int y, const char *label, unsigned pct, uint16_t colour)
+{
+    char s[12];
+    text(6, y, label, 1, colour);
+    fill(150, y + 1, 62, 5, TRACK);
+    fill(150, y + 1, (int)(pct > 100U ? 62U : pct * 62U / 100U), 5, colour == WHITE ? GOLD : colour);
+    put_uint(s, pct);
+    append(s, "%");
+    text_right((int)FM1_SCREEN_WIDTH - 6, y, s, 1, WHITE);
+}
+
+static void draw_debug(void)
+{
+    char s[24];
+    int y = 32;
+    text(6, y, "AVERAGE OVER 0.5 S", 1, DIM); y += 12;
+    debug_row(y, "CPU TOTAL", cpu_avg, WHITE); y += 12;
+    debug_row(y, " REVERB", dbg.reverb, GOLD); y += 12;
+    debug_row(y, " ECHO", dbg.echo, GOLD); y += 12;
+    debug_row(y, " STRINGS+FILTERS", dbg.rest, GOLD); y += 12;
+    debug_row(y, " KNOB UPDATES", dbg.params, GOLD); y += 12;
+    debug_row(y, " LIMITER", dbg.limit, GOLD); y += 14;
+    text(6, y, "SLOWEST BLOCK IN 4 S", 1, DIM); y += 12;
+    debug_row(y, "CPU TOTAL", cpu_peak, WHITE); y += 12;
+    debug_row(y, " ENGINE", dbg.pk_engine, GOLD); y += 12;
+    debug_row(y, " KNOB UPDATES", dbg.pk_params, GOLD); y += 12;
+    debug_row(y, " LIMITER", dbg.pk_limit, GOLD); y += 14;
+    debug_row(y, "SDK PEAK SINCE BOOT", dbg.sdk_peak, DIM); y += 12;
+    strcpy(s, "OVERLOADS ");
+    put_uint(s + strlen(s), xruns);
+    text(6, y, s, 1, xruns ? RED : DIM);
+    strcpy(s, "RECOMPUTES ");
+    put_uint(s + strlen(s), dbg.handlers);
+    text_right((int)FM1_SCREEN_WIDTH - 6, y, s, 1, DIM);
+    y += 12;
+    strcpy(s, "BATTERY ADC ");
+    put_uint(s + strlen(s), battery_raw);
+    append(s, "/1023");
+    text(6, y, s, 1, WHITE);
+}
+
+/* About page: who made what. The font has no commas or brackets. */
+static void draw_about(void)
+{
+    char s[24];
+    int y = 36;
+    strcpy(s, "FM-1 PORT ");
+    append(s, AUDREY_VERSION);
+    text(6, y, s, 1, WHITE); y += 14;
+    text(6, y, "BUILT ON FM1 OPEN BY M-VAVE", 1, DIM); y += 18;
+    text(6, y, "ORIGINAL AUDREY II", 1, GOLD); y += 12;
+    text(6, y, "NICK DONALDSON", 1, WHITE); y += 10;
+    text(6, y, "  CONCEPT AND FIRMWARE", 1, DIM); y += 12;
+    text(6, y, "ROEY TSEMAH", 1, WHITE); y += 10;
+    text(6, y, "  VISUAL AND HARDWARE DESIGN", 1, DIM); y += 14;
+    text(6, y, "FM-1 PORT", 1, GOLD); y += 12;
+    text(6, y, "MATHEUS SOUZA", 1, WHITE); y += 10;
+    text(6, y, "  PORTED THE FIRMWARE TO THE FM-1", 1, DIM); y += 14;
+    text(6, y, "REVERB", 1, GOLD); y += 12;
+    text(6, y, "SEAN COSTELLO VIA DAISYSP", 1, DIM); y += 14;
+    text(6, y, "LICENSE", 1, GOLD); y += 12;
+    text(6, y, "MIT ENGINE   GPL-3.0 PANEL UI", 1, DIM);
+}
+
 static void draw_screen(void)
 {
     char s[24];
@@ -440,11 +525,20 @@ static void draw_screen(void)
     /* Header: name, page title and page dots */
     text(6, 5, "AUDREY II", 2, GOLD);
     text(6 + (int)text_width("AUDREY II", 2) + 6, 12, AUDREY_VERSION, 1, DIM); /* small, on the title's baseline */
-    text_right((int)FM1_SCREEN_WIDTH - 6, 5, pages[page].title, 1, WHITE);
-    for (unsigned p = 0; p < PAGE_COUNT; ++p)
-        fill((int)FM1_SCREEN_WIDTH - 10 - (int)(PAGE_COUNT - 1 - p) * 9, 16, 4, 4, p == page ? GOLD : TRACK);
+    text_right((int)FM1_SCREEN_WIDTH - 6, 5, view == VIEW_DEBUG ? "DEBUG" : (view == VIEW_ABOUT ? "ABOUT" : pages[page].title), 1, WHITE);
+    {
+        const unsigned count = view == VIEW_PANEL ? (unsigned)PAGE_COUNT : 2U;
+        const unsigned now_at = view == VIEW_PANEL ? page : (unsigned)view - VIEW_DEBUG;
+        for (unsigned p = 0; p < count; ++p)
+            fill((int)FM1_SCREEN_WIDTH - 10 - (int)(count - 1 - p) * 9, 16, 4, 4, p == now_at ? GOLD : TRACK);
+    }
     fill(0, HEADER_LINE, FM1_SCREEN_WIDTH, 1, DIM);
 
+    if (view == VIEW_DEBUG) {
+        draw_debug();
+    } else if (view == VIEW_ABOUT) {
+        draw_about();
+    } else {
     /* Focus area: the vortex always shows feedback; the knob is the last one turned. */
     draw_vortex(FOCUS_CX, FOCUS_CY, 31, 3, VORTEX_RINGS, shown_lit, FOCUS_Y0, FOCUS_Y1);
     unsigned fp = 0, fi = 0;
@@ -486,6 +580,7 @@ static void draw_screen(void)
         put_uint(s + 1, i + 1U);
         text_center(cx, 210, s, 1, DIM);
     }
+    }
 
     /* Footer: notice, or status */
     fill(0, FOOTER_LINE, FM1_SCREEN_WIDTH, 1, DIM);
@@ -497,11 +592,9 @@ static void draw_screen(void)
         else put_uint(s + strlen(s), (uint32_t)octave);
         text(6, FOOTER_Y, s, 1, DIM);
         if (half) text_center((int)FM1_SCREEN_WIDTH / 2, FOOTER_Y, "!! HALF", 1, AMBER);
-        strcpy(s, "CPU ");
-        put_uint(s + strlen(s), cpu_peak);
-        append(s, "%");
-        text_right((int)FM1_SCREEN_WIDTH - 6, FOOTER_Y, s, 1,
-                   xruns ? RED : (cpu_peak > 75 ? AMBER : DIM));
+        strcpy(s, "BAT ");
+        put_uint(s + strlen(s), battery_raw);
+        text_right((int)FM1_SCREEN_WIDTH - 6, FOOTER_Y, s, 1, xruns ? RED : DIM);
     }
 }
 
@@ -556,6 +649,8 @@ static void set_led(unsigned led, int on)
 static void update_leds(void)
 {
     set_led(FX, page != 0);
+    set_led(GLO, view != VIEW_PANEL);
+    set_led(HOME, view == VIEW_PANEL);
     set_led(PLAY, audrey_synth_half_time());
     set_led(OCT_DOWN, octave > -3);
     set_led(OCT_UP, octave < 0);
@@ -616,7 +711,9 @@ void groove_screen_init(void)
     page = 0;
     focus = AUDREY_FEEDBACK_GAIN;
     octave = -2; /* keys F3..G5 -> F1..G3, around Audrey's default E2 */
-    previous_buttons = previous_keys = 0;
+    previous_buttons = previous_keys = previous_glo = 0;
+    view = VIEW_PANEL; global_page = VIEW_DEBUG; glo_used = 0;
+    battery_seen = 0;
     lit_key = -1;
     notice = NULL;
     cpu_peak = 0;
@@ -647,6 +744,17 @@ void groove_screen_control(void)
     previous_buttons = c.buttons;
     previous_keys = c.keys;
 
+    /* Battery pin, raw ADC, lightly smoothed (the SDK gives no volts or charger state). */
+    {
+        const unsigned old = battery_raw;
+        battery_raw = battery_seen ? (battery_raw * 15U + c.battery + 8U) / 16U : c.battery;
+        battery_seen = 1;
+        if (battery_raw != old) {
+            mark_footer();
+            if (view == VIEW_DEBUG) mark(FOCUS_Y0, FOOTER_LINE - FOCUS_Y0);
+        }
+    }
+
     /* MASTER pot keeps the SDK's master gain path (fm1_output_mix). */
     if (groove_master_update(c.knob)) {
         unsigned level = fm1_engine_output_level();
@@ -655,9 +763,35 @@ void groove_screen_control(void)
         show_notice(notice_text, now, 1200U);
     }
 
+    /* GLO is fine adjust while held; a tap with no knob turned opens the global
+     * menu. HOME goes back to the panel. */
+    if (pressed & BUTTON(GLO)) glo_used = 0;
+    if (c.buttons & BUTTON(GLO)) {
+        int moved = c.encoders[ENC_E1] || c.encoders[ENC_MAIN] || (c.buttons & BUTTON(HOME));
+        for (unsigned i = 0; i < 4; ++i) moved |= c.encoders[ENC_K1 + i] != 0;
+        if (moved) glo_used = 1;
+    }
+    if ((previous_glo & ~c.buttons & BUTTON(GLO)) && !glo_used) {
+        if (view == VIEW_PANEL) {
+            view = global_page;
+            mark_all();
+        }
+    }
+    if ((pressed & BUTTON(HOME)) && view != VIEW_PANEL) {
+        global_page = view;
+        view = VIEW_PANEL;
+        mark_all();
+    }
+    previous_glo = c.buttons;
+    const int in_debug = view != VIEW_PANEL;
+
     /* Pages: FX steps forward, E1 steps either way. */
-    if (pressed & BUTTON(FX)) set_page((page + 1U) % PAGE_COUNT);
-    if (c.encoders[ENC_E1]) {
+    if (in_debug && ((pressed & BUTTON(FX)) || c.encoders[ENC_E1])) {
+        view = view == VIEW_DEBUG ? VIEW_ABOUT : VIEW_DEBUG; /* two pages: either direction */
+        mark_all();
+    }
+    if (!in_debug && (pressed & BUTTON(FX))) set_page((page + 1U) % PAGE_COUNT);
+    if (!in_debug && c.encoders[ENC_E1]) {
         int step = c.encoders[ENC_E1] > 0 ? 1 : -1;
         set_page((unsigned)(((int)page + step + (int)PAGE_COUNT) % (int)PAGE_COUNT));
     }
@@ -673,27 +807,53 @@ void groove_screen_control(void)
     const int fine = (c.buttons & BUTTON(GLO)) != 0;
     const int reset = (c.buttons & BUTTON(HOME)) != 0;
     turn(AUDREY_FEEDBACK_GAIN, c.encoders[ENC_MAIN], fine, reset);
-    for (unsigned i = 0; i < 4; ++i) turn(pages[page].slots[i].param, c.encoders[ENC_K1 + i], fine, reset);
+    for (unsigned i = 0; i < 4 && !in_debug; ++i) turn(pages[page].slots[i].param, c.encoders[ENC_K1 + i], fine, reset);
 
     /* Keys: newest pressed key sets the string pitch. */
     if (keys_down)
         for (unsigned k = KEY_COUNT; k-- > 0;)
             if (keys_down & (1U << k)) { set_pitch_from_key(k); break; }
 
-    /* Audio load: peak ISR time as % of one 128-frame block. */
+    /* Audio load: time inside audrey_render per block, from audrey_synth's
+     * profiler (the stock peak_ticks never resets, so it can only climb). */
     if (now - stats_at >= 500U) {
         stats_at = now;
         struct fm1_audio_stats st;
         fm1_audio_stats_read(&st);
-        uint32_t block_ticks = fm1_device_clock() / 1000U * FM1_BLOCK_FRAMES / 44U;
-        unsigned peak = block_ticks ? (unsigned)(st.peak_ticks / (block_ticks / 100U + 1U)) : 0U;
+        struct audrey_load ld;
+        audrey_synth_load_read(&ld);
+        const uint32_t block_ticks = fm1_device_clock() / 1000U * FM1_BLOCK_FRAMES / 44U;
+        const uint32_t unit = block_ticks / 100U + 1U;
+        const unsigned avg = (unsigned)(ld.avg_total / unit), peak = (unsigned)(ld.pk_total / unit);
+        const unsigned before = dbg.check;
+        if (hold_windows == 0 || peak >= cpu_peak) {
+            cpu_peak = peak;
+            dbg.pk_params = (unsigned)(ld.pk_params / unit);
+            dbg.pk_engine = (unsigned)(ld.pk_engine / unit);
+            dbg.pk_limit = (unsigned)(ld.pk_limit / unit);
+            hold_windows = 8;
+        } else {
+            --hold_windows;
+        }
+        const unsigned eng = (unsigned)(ld.avg_engine / unit);
+        dbg.sdk_peak = (unsigned)(st.peak_ticks / unit);
+        dbg.reverb = (unsigned)(ld.avg_reverb / unit);
+        dbg.echo = (unsigned)(ld.avg_echo / unit);
+        dbg.rest = eng > dbg.reverb + dbg.echo ? eng - dbg.reverb - dbg.echo : 0;
+        dbg.params = (unsigned)(ld.avg_params / unit);
+        dbg.limit = (unsigned)(ld.avg_limit / unit);
+        dbg.handlers = ld.handler_calls;
+        dbg.check = avg * 3U + cpu_peak * 5U + dbg.reverb * 7U + dbg.echo * 11U + dbg.rest * 13U +
+                    dbg.params * 17U + dbg.limit * 19U + dbg.pk_params * 23U + dbg.pk_engine * 29U +
+                    dbg.pk_limit * 31U + dbg.sdk_peak * 37U + dbg.handlers * 41U;
         if (!stats_seen) { stats_seen = 1; xrun_base = st.overruns; } /* ignore start-up */
         const uint32_t x = st.overruns - xrun_base;
         if (x != xruns) show_notice("AUDIO OVERLOAD", now, 2500U);
-        if (peak != cpu_peak || x != xruns) {
-            cpu_peak = peak;
+        if (dbg.check != before || avg != cpu_avg || x != xruns) {
+            cpu_avg = avg;
             xruns = x;
             mark_footer();
+            if (view == VIEW_DEBUG) mark(FOCUS_Y0, FOOTER_LINE - FOCUS_Y0);
         }
     }
     if (notice && (int32_t)(now - notice_until) >= 0) {

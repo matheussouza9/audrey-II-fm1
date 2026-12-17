@@ -50,6 +50,19 @@ const float audrey_default_norm[AUDREY_PARAM_COUNT] = {
     [AUDREY_OUTPUT_VOLUME] = 0.7f,
 };
 
+/* ---- Load profiler (audio writes, control reads and requests a reset) ---- */
+static struct {
+    volatile uint32_t blocks, sum_total, sum_params, sum_engine, sum_limit, sum_reverb, sum_echo;
+    volatile uint32_t pk_total, pk_params, pk_engine, pk_limit, handler_calls;
+} prof;
+static volatile int prof_reset;
+
+static AUDREY_AUDIO_CODE uint32_t ticks_since(uint32_t start)
+{
+    const uint32_t now = AUDREY_TICKS();
+    return now >= start ? now - start : now + AUDREY_TICKS_PERIOD() + 1u - start;
+}
+
 static audrey_engine engine;
 static param_state state[AUDREY_PARAM_COUNT];
 static float limiter_peak[2];
@@ -117,8 +130,9 @@ float audrey_synth_display_value(unsigned param)
     return map_value(&specs[param], &state[param], effective_norm(param, shared_norm[param], shared_half_time));
 }
 
-static AUDREY_AUDIO_CODE void update_params(void)
+static AUDREY_AUDIO_CODE uint32_t update_params(void)
 {
+    uint32_t calls = 0;
     const int half_time = shared_half_time;
     for (unsigned p = 0; p < AUDREY_PARAM_COUNT; ++p) {
         const param_spec *s = &specs[p];
@@ -139,8 +153,10 @@ static AUDREY_AUDIO_CODE void update_params(void)
         if (st->value != st->applied) {
             st->applied = st->value;
             s->handler(&engine, st->value);
+            ++calls;
         }
     }
+    return calls;
 }
 
 /* daisysp::Limiter::ProcessBlock(buf, n, 0.7f) */
@@ -160,10 +176,57 @@ AUDREY_INLINE void limit_block(float *buf, unsigned n, float *peak_state)
 
 AUDREY_AUDIO_CODE void audrey_synth_render(float *out_l, float *out_r, unsigned frames)
 {
-    for (unsigned off = 0; off + AUDREY_SUBBLOCK <= frames; off += AUDREY_SUBBLOCK) {
-        update_params();
-        audrey_engine_process(&engine, 0, out_l + off, out_r + off, AUDREY_SUBBLOCK);
+    if (prof_reset) {
+        prof.blocks = prof.sum_total = prof.sum_params = prof.sum_engine = prof.sum_limit = prof.sum_reverb = prof.sum_echo = 0;
+        prof.pk_total = prof.pk_params = prof.pk_engine = prof.pk_limit = prof.handler_calls = 0;
+        prof_reset = 0;
     }
+    const uint32_t t0 = AUDREY_TICKS();
+    uint32_t t_params = 0, t_engine = 0, calls = 0;
+    for (unsigned off = 0; off + AUDREY_SUBBLOCK <= frames; off += AUDREY_SUBBLOCK) {
+        uint32_t a = AUDREY_TICKS();
+        calls += update_params();
+        t_params += ticks_since(a);
+        a = AUDREY_TICKS();
+        audrey_engine_process(&engine, 0, out_l + off, out_r + off, AUDREY_SUBBLOCK);
+        t_engine += ticks_since(a);
+    }
+    const uint32_t l0 = AUDREY_TICKS();
     limit_block(out_l, frames, &limiter_peak[0]);
     limit_block(out_r, frames, &limiter_peak[1]);
+    const uint32_t t_limit = ticks_since(l0), total = ticks_since(t0);
+    uint32_t t_rv, t_ec;
+    audrey_engine_prof_take(&t_rv, &t_ec);
+    prof.sum_reverb += t_rv;
+    prof.sum_echo += t_ec;
+    prof.blocks++;
+    prof.sum_total += total;
+    prof.sum_params += t_params;
+    prof.sum_engine += t_engine;
+    prof.sum_limit += t_limit;
+    prof.handler_calls += calls;
+    if (total > prof.pk_total) {
+        prof.pk_total = total;
+        prof.pk_params = t_params;
+        prof.pk_engine = t_engine;
+        prof.pk_limit = t_limit;
+    }
+}
+
+void audrey_synth_load_read(struct audrey_load *out)
+{
+    const uint32_t n = prof.blocks ? prof.blocks : 1u;
+    out->blocks = prof.blocks;
+    out->avg_total = prof.sum_total / n;
+    out->avg_params = prof.sum_params / n;
+    out->avg_engine = prof.sum_engine / n;
+    out->avg_limit = prof.sum_limit / n;
+    out->avg_reverb = prof.sum_reverb / n;
+    out->avg_echo = prof.sum_echo / n;
+    out->pk_total = prof.pk_total;
+    out->pk_params = prof.pk_params;
+    out->pk_engine = prof.pk_engine;
+    out->pk_limit = prof.pk_limit;
+    out->handler_calls = prof.handler_calls;
+    prof_reset = 1;
 }

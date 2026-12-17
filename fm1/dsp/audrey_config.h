@@ -83,6 +83,17 @@ _Static_assert(AUDREY_BUFFER_BYTES <= AUDREY_RAM_BUDGET, "Audrey buffers exceed 
 #define AUDREY_AUDIO_DATA __attribute__((section(".volatile_ram.fm1"), aligned(4)))
 #endif
 
+/* Load profiler clock: the FM-1 audio timer (same register FM1 Open's audio ISR
+ * uses for peak_ticks). It counts up and wraps at its period register. Host
+ * builds have no timer, so the profiler reads zeros. */
+#if defined(FM1_HOST_TEST) || !defined(__GCC_PI32V2__)
+#define AUDREY_TICKS()        0u
+#define AUDREY_TICKS_PERIOD() 0u
+#else
+#define AUDREY_TICKS()        (*(volatile uint32_t *)0x1eef0f0U)
+#define AUDREY_TICKS_PERIOD() (*(volatile uint32_t *)0x1eef0f4U)
+#endif
+
 #define AUDREY_INLINE static inline __attribute__((always_inline))
 
 #endif

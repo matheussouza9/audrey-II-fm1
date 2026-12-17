@@ -502,6 +502,21 @@ AUDREY_AUDIO_CODE void audrey_engine_set_reverb_feedback(audrey_engine *e, float
 
 AUDREY_AUDIO_CODE void audrey_engine_set_output_level(audrey_engine *e, float level) { e->output_level = level; }
 
+static uint32_t prof_reverb, prof_echo;
+
+static AUDREY_AUDIO_CODE uint32_t prof_since(uint32_t start)
+{
+    const uint32_t now = AUDREY_TICKS();
+    return now >= start ? now - start : now + AUDREY_TICKS_PERIOD() + 1u - start;
+}
+
+AUDREY_AUDIO_CODE void audrey_engine_prof_take(uint32_t *reverb_ticks, uint32_t *echo_ticks)
+{
+    *reverb_ticks = prof_reverb;
+    *echo_ticks = prof_echo;
+    prof_reverb = prof_echo = 0;
+}
+
 AUDREY_AUDIO_CODE void audrey_engine_process(audrey_engine *e, const float *in, float *out_l, float *out_r,
                                              unsigned frames)
 {
@@ -528,15 +543,19 @@ AUDREY_AUDIO_CODE void audrey_engine_process(audrey_engine *e, const float *in, 
         r = biquad_process(&e->hpf, r, 1);
 
         float vl, vr;
+        const uint32_t t_rv = AUDREY_TICKS();
         reverb_process(&e->verb, l, r, &vl, &vr);
+        prof_reverb += prof_since(t_rv);
         l -= (l - vl) * e->verb_mix;
         r -= (r - vr) * e->verb_mix;
 
         body_write(&e->body[0], l * e->fb_gain);
         body_write(&e->body[1], r * e->fb_gain);
 
+        const uint32_t t_ec = AUDREY_TICKS();
         const float el = echo_process(&e->echo[0], l * e->echo_send);
         const float er = echo_process(&e->echo[1], r * e->echo_send);
+        prof_echo += prof_since(t_ec);
 
         out_l[i] = 0.5f * (l + el) * e->output_level;
         out_r[i] = 0.5f * (r + er) * e->output_level;
