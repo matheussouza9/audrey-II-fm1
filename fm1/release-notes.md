@@ -7,12 +7,12 @@ Audrey II, the feedback drone synth, as firmware for the **M-VAVE FM-1**, built 
 
 ## Install
 
-The online FM1 Workbench can't load a firmware file, so Audrey comes as a copy of the Workbench with Audrey built in.
+The online FM1 Workbench can't load a firmware file, so Audrey comes with its own loader page.
 
-1. Download `Audrey-II-FM1-Workbench-<version>.html` below and open it in Chrome or Edge.
-2. Connect the FM-1 over USB.
-3. Back up, tick the backup confirmation, connect and update. If the page reports other firmware, use its
-   forced-flash option. Keep the device powered while it writes.
+1. Back up your projects, samples and DX7 voices in the [online FM1 Workbench](https://open.m-vave.com/fm1-workbench).
+2. Download `Audrey-II-FM1-Loader-<version>.html` below and open it in Chrome or Edge. Connect the FM-1 over USB.
+3. Click Connect FM-1, tick the backup box and click Feed me. If the page reports other firmware, tick Force flash
+   and connect again. Keep the device powered while it writes.
 4. To go back: the same page restores original V15; the online Workbench installs FM1 Open.
 
 ## Playing it
@@ -32,7 +32,7 @@ for everything else.
 
 ## Files
 
-- `Audrey-II-FM1-Workbench-<version>.html`: the FM1 Workbench with Audrey built in. Flash from this.
+- `Audrey-II-FM1-Loader-<version>.html`: the loader page with Audrey built in. Flash from this.
 - `Audrey-II-FM1-<version>.fwsc`: the bare firmware image (the Workbench can't load it).
 - `firmware-report.json`: FM1 Open's build report (RAM and flash use).
 - `SHA256SUMS.txt`: checksums.

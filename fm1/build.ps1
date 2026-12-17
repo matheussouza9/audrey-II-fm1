@@ -11,7 +11,7 @@
 #
 # The online FM1 Workbench cannot load a .fwsc file: it only flashes the firmware
 # built into the page. With -SourceUrl (or FM1_SOURCE_URL) the script also builds a
-# standalone Workbench page with Audrey embedded: fm1/build/Audrey-II-FM1-Workbench.html.
+# standalone loader page with Audrey embedded: fm1/build/Audrey-II-FM1-Loader.html.
 # That page is the one to flash from. The source URL is shown on the page (GPL).
 #
 # Requires Windows x64 and JieLi toolchain 2.5.3 (see lib/fm1_open/README.md).
@@ -25,8 +25,7 @@ param(
     # 2.5.3 download ships rebuilt executables; every other file is still checked.
     [string[]]$AcceptToolchainFiles = @(),
     # HTTPS URL of the matching source archive. When set, also builds the standalone
-    # Workbench page that has this firmware built in (needs WASI SDK 27, ~518 MiB, or
-    # FM1_WASI_SDK pointing at an extracted copy).
+    # loader page that has this firmware built in (shown on the page: the firmware is GPL).
     [string]$SourceUrl = $env:FM1_SOURCE_URL
 )
 $ErrorActionPreference = 'Stop'
@@ -122,18 +121,16 @@ if (Test-Path -LiteralPath $report) {
 }
 Write-Host "Firmware: $out"
 
-# 7. Standalone Workbench page with this firmware built in. FM1 Open's own
-#    -Package mode would also compile the browser simulator from the overlaid
-#    sources, and Audrey's UI (hardware calls) does not build for the browser. So
-#    the page is built from an untouched copy of FM1 Open (stock simulator), with
-#    Audrey's firmware and build identity supplied the way sdk/Build.ps1 does.
+# 7. Standalone loader page: Audrey's firmware and FM1 Open's own flashing script
+#    (sdk/WebUpdate.js) inside fm1/web/Loader.html.in. The online FM1 Workbench
+#    cannot load a .fwsc, and FM1 Open's own -Package page also carries the whole
+#    synth simulator, which does not build with Audrey's UI.
 if ($SourceUrl) {
-    $webSrc = Join-Path $work 'fm1_web'
-    if (Test-Path -LiteralPath $webSrc) { Remove-Item -LiteralPath $webSrc -Recurse -Force }
-    New-Item -ItemType Directory -Force -Path $webSrc | Out-Null
-    Get-ChildItem -LiteralPath $upstream -Force | Where-Object { $_.Name -notin @('.git', 'build') } |
-        ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $webSrc -Recurse -Force }
-
+    $sourceUri = $null
+    if (![Uri]::TryCreate($SourceUrl, [UriKind]::Absolute, [ref]$sourceUri) -or $sourceUri.Scheme -cne 'https' -or
+        $sourceUri.UserInfo -or $SourceUrl -match '[\r\n]') {
+        throw '-SourceUrl must be an HTTPS URL without credentials.'
+    }
     function Hash([string]$file) { (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant() }
     $identity = Get-Content -LiteralPath (Join-Path $src 'build/dx7/build-identity.json') -Raw | ConvertFrom-Json
     $versionH = [IO.File]::ReadAllText((Join-Path $src 'app/version.h'))
@@ -155,14 +152,31 @@ if ($SourceUrl) {
         loader_sha256=(Hash (Join-Path $src 'sdk/tools/pack/ota.bin')); hardware_validated=$false;
         data=[Convert]::ToBase64String($fwBytes); stock=$stock} | ConvertTo-Json -Depth 4 -Compress
 
-    # Run in-process: the JSON is about 1 MB, too long for a command line.
-    $page = & (Join-Path $webSrc 'tools/Build-Web.ps1') -PackageJson $package -SourceUrl $SourceUrl
-    $pageFile = Join-Path $webSrc 'build/official-web/FM1-Official-Open-Source.html'
-    if (!(Test-Path -LiteralPath $pageFile)) { throw "Workbench build finished but $pageFile is missing." }
-    $pageOut = Join-Path $work 'Audrey-II-FM1-Workbench.html'
-    Copy-Item -LiteralPath $pageFile -Destination $pageOut -Force
-    Write-Host "Workbench with Audrey built in: $pageOut"
+    $notices = @("Audrey II for FM-1: MIT (Audrey II code) plus FM1 Open, GPLv3 with the FM1 SDK linking exception; no warranty. SDK and firmware resources have separate redistribution terms in THIRD_PARTY.md. Source: $SourceUrl",
+        'FM-1 V15 recovery firmware: https://www.m-vave.com/download (PC Firmware / FM-1 V15). Distributed by M-VAVE under Apache-2.0. Retain applicable licenses and notices; components with separate licenses retain their terms. See THIRD_PARTY.md.')
+    foreach ($item in @(@('FM1 Open LICENSE.md', (Join-Path $upstream 'LICENSE.md')), @('FM1 Open THIRD_PARTY.md', (Join-Path $upstream 'THIRD_PARTY.md')),
+                        @('Audrey II LICENSE', (Join-Path $repo 'LICENSE')))) {
+        $notices += "`n===== $($item[0]) =====`n" + [IO.File]::ReadAllText($item[1])
+    }
+
+    $utf8 = New-Object Text.UTF8Encoding $false
+    $page = [IO.File]::ReadAllText((Join-Path $here 'web/Loader.html.in'))
+    $parts = [ordered]@{
+        '/*FM1_SOURCE_URL*/' = [Net.WebUtility]::HtmlEncode($SourceUrl)
+        '/*FM1_NOTICES*/'    = [Net.WebUtility]::HtmlEncode(($notices -join "`n"))
+        '/*FM1_PAYLOAD*/'    = 'const FM1_PACKAGE = ' + $package + ';'
+        '/*FM1_I18N*/'       = [IO.File]::ReadAllText((Join-Path $upstream 'sdk/I18n.js'))
+        '/*FM1_SCRIPT*/'     = [IO.File]::ReadAllText((Join-Path $upstream 'sdk/WebUpdate.js'))
+    }
+    foreach ($key in $parts.Keys) {
+        if (([regex]::Matches($page, [regex]::Escape($key))).Count -ne 1) { throw "web/Loader.html.in: expected one $key." }
+        $page = $page.Replace($key, $parts[$key])
+    }
+    if ($page -match '/\*FM1_[A-Z_]+\*/') { throw 'Unexpanded placeholder in the loader page.' }
+    $pageOut = Join-Path $work 'Audrey-II-FM1-Loader.html'
+    [IO.File]::WriteAllText($pageOut, $page, $utf8)
+    Write-Host "Loader page with Audrey built in: $pageOut"
     Write-Host 'Open that page in Chrome or Edge, connect the FM-1 over USB and flash from it. Back up first.'
 } else {
-    Write-Host 'No -SourceUrl: built the .fwsc only. The online FM1 Workbench cannot load it; pass -SourceUrl to build the flashing page.'
+    Write-Host 'No -SourceUrl: built the .fwsc only. The online FM1 Workbench cannot load it; pass -SourceUrl to build the loader page.'
 }

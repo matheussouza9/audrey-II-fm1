@@ -2,11 +2,11 @@
 # build needs Windows and the JieLi PI32v2 toolchain).
 #
 # - Run it by hand (Actions > Build > Run workflow) to get the firmware and the
-#   standalone Workbench page as a build artifact.
+#   standalone loader page as a build artifact.
 # - Push a tag named v* (for example v0.1.0) to build it and publish a GitHub pre-release.
 #
 # The online FM1 Workbench cannot load a .fwsc, so the file to flash from is
-# Audrey-II-FM1-Workbench-<version>.html (the Workbench with Audrey built in).
+# Audrey-II-FM1-Loader-<version>.html (a loader page with Audrey built in).
 name: Build
 
 on:
@@ -20,6 +20,8 @@ on:
 
 permissions:
   contents: write
+  pages: write
+  id-token: write
 
 jobs:
   build:
@@ -114,7 +116,7 @@ jobs:
           $dist = New-Item -ItemType Directory -Force dist
           $version = if ($env:GITHUB_REF -like 'refs/tags/v*') { $env:GITHUB_REF_NAME } else { 'dev-' + $env:GITHUB_SHA.Substring(0, 7) }
           Copy-Item fm1/build/Audrey-II-FM1.fwsc (Join-Path $dist "Audrey-II-FM1-$version.fwsc")
-          Copy-Item fm1/build/Audrey-II-FM1-Workbench.html (Join-Path $dist "Audrey-II-FM1-Workbench-$version.html")
+          Copy-Item fm1/build/Audrey-II-FM1-Loader.html (Join-Path $dist "Audrey-II-FM1-Loader-$version.html")
           Copy-Item lib/fm1_open/LICENSE.md (Join-Path $dist 'FM1-OPEN-LICENSE.md')
           Copy-Item lib/fm1_open/THIRD_PARTY.md (Join-Path $dist 'FM1-OPEN-THIRD_PARTY.md')
           Copy-Item LICENSE (Join-Path $dist 'AUDREY-II-LICENSE.txt')
@@ -128,6 +130,18 @@ jobs:
           name: Audrey-II-FM1
           path: dist/
 
+      # The loader page doubles as the GitHub Pages site (served from https, which Web MIDI needs).
+      - name: Stage the Pages site
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force pages | Out-Null
+          Copy-Item fm1/build/Audrey-II-FM1-Loader.html pages/index.html
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pages-site
+          path: pages/
+
       - name: Publish pre-release
         if: startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
@@ -136,3 +150,23 @@ jobs:
         run: |
           gh release create $env:GITHUB_REF_NAME --prerelease --title "Audrey II for FM-1 $env:GITHUB_REF_NAME" `
             --notes-file fm1/release-notes.md (Get-ChildItem dist | ForEach-Object FullName)
+
+  # Publishes the loader page at https://<owner>.github.io/<repo>/ for release tags.
+  pages:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: pages-site
+          path: site
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4
