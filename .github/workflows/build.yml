@@ -28,9 +28,10 @@ on:
   push:
     tags: ["v*"]
 
-# A newer push to the same pull request replaces its run in progress.
+# A newer push to the same pull request replaces its run in progress. The event
+# name is in the group so a PR run never cancels a manual or tag run.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
