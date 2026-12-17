@@ -1,13 +1,5 @@
-## Release notes
-
-**v0.1.1 fixes the boot loop in v0.1.0.** v0.1.0 had an 850 ms echo that left too little RAM for FM1 Open's
-radio code, so the FM-1 reset over and over and never reached audio.
-
-- The echo is capped at 450 ms (it was 850 ms). The default echo time is 0.1 s.
-- The unused 16 KB FM voice table is no longer kept in RAM, which leaves about 106 KB of heap.
-- The build and the release now stop if less than 100 KB of heap is left.
-- Boots, plays and keeps saved settings in the FM-1 emulator on both flash chips (Puya P25Q80 and UC25HQ80).
-
+<!-- The notes at the top of each release come from the annotated tag message; CI puts this file under them.
+     <version> is replaced with the tag name. -->
 > **Untested on hardware.** This firmware has never run on a real FM-1. The sound engine and panel code are
 > tested on a computer against the original Daisy engine, but nobody has flashed it yet. **Back up your projects,
 > samples and DX7 voices in the FM1 Workbench first.** You can return to stock firmware through the Workbench page.

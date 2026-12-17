@@ -99,3 +99,6 @@ UC25HQ80 is unverified; chiptest only covers the running firmware.
   (no global git identity is configured).
 - Releases: delete the GitHub release and remote tag, re-create the annotated
   tag, push (CI builds the release and the GitHub Pages loader page).
+  The release notes are the annotated tag's message (`git tag -a vX.Y.Z` with a
+  body); CI refuses a lightweight or empty tag and appends `fm1/release-notes.md`
+  (install, files) under it.

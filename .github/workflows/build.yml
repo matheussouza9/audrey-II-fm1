@@ -241,8 +241,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # The release notes are the annotated tag's message (git tag -a v0.1.2); fm1/release-notes.md goes under them.
+          git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+          [ "$(git cat-file -t "refs/tags/$GITHUB_REF_NAME")" = tag ] || { echo "$GITHUB_REF_NAME is not an annotated tag; its message is the release notes."; exit 1; }
+          notes=$(git tag -l --format='%(contents)' "$GITHUB_REF_NAME")
+          [ -n "$notes" ] || { echo "The tag message is empty."; exit 1; }
+          { printf '%s\n\n' "$notes"; sed "s/<version>/$GITHUB_REF_NAME/g" fm1/release-notes.md; } > release-body.md
           gh release create "$GITHUB_REF_NAME" --prerelease --title "Audrey II for FM-1 $GITHUB_REF_NAME" \
-            --notes-file fm1/release-notes.md dist/*
+            --notes-file release-body.md dist/*
 
   # Publishes the loader page at https://<owner>.github.io/<repo>/ for release tags.
   pages:
