@@ -40,7 +40,7 @@ jobs:
     outputs:
       version: ${{ steps.meta.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Fetch FM1 Open
         shell: pwsh
@@ -98,15 +98,15 @@ jobs:
           New-Item -ItemType Directory -Force pages | Out-Null
           Copy-Item fm1/build/Audrey-II-FM1-Loader.html pages/index.html
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: Audrey-II-FM1
           path: dist/
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: pages-site
           path: pages/
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: link-maps
           path: maps/
@@ -117,7 +117,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.stock_control
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Fetch FM1 Open
         shell: pwsh
         run: git submodule update --init lib/fm1_open
@@ -133,11 +133,11 @@ jobs:
           (Get-FileHash control/FM1-Open-V14-stock.fwsc -Algorithm SHA256).Hash.ToLower() + '  FM1-Open-V14-stock.fwsc' | Set-Content control/SHA256SUMS.txt
           $map = 'fm1/build/fm1_src/build/dx7/sdk.map'
           if (Test-Path $map) { Copy-Item $map maps/open-stock-sdk.map }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: FM1-Open-stock-control
           path: control/
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: link-maps-stock
           path: maps/
@@ -150,7 +150,7 @@ jobs:
     outputs:
       matrix: ${{ steps.list.outputs.matrix }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Fetch fm1-chiptest
         run: git submodule update --init tools/fm1-chiptest
       - id: list
@@ -183,12 +183,12 @@ jobs:
       EMU_VERSION: "0.5.1"
       EMU_SHA256: 2b4b5cc89bc42edc91dc64830b912633bde35b5fb8a66c173341ed9a851917b7
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Fetch fm1-chiptest
         run: git submodule update --init tools/fm1-chiptest
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: Audrey-II-FM1
           path: dist
@@ -219,7 +219,7 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: chiptest-${{ matrix.chip }}
@@ -235,8 +235,8 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           name: Audrey-II-FM1
           path: dist
@@ -259,13 +259,13 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: pages-site
           path: site
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: site
       - id: deploy
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
