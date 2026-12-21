@@ -35,6 +35,11 @@ $(BUILD)/test_math: test_math.c $(DSP)/audrey_math.h | $(BUILD)
 $(BUILD)/render_wav: render_wav.c $(PORT_SRC) $(wildcard $(DSP)/*.h) presets.h | $(BUILD)
 	$(CC) -std=c11 $(CFLAGS) $(WARN) $(CPPFLAGS) render_wav.c $(PORT_SRC) -lm -o $@
 
+# Prototype variant: 2-tap linear reverb comb read (see audrey_engine.c).
+# Not in `all`: built explicitly when quantifying the variant.
+$(BUILD)/render_wav_rvlin: render_wav.c $(PORT_SRC) $(wildcard $(DSP)/*.h) presets.h | $(BUILD)
+	$(CC) -std=c11 $(CFLAGS) $(WARN) $(CPPFLAGS) -DAUDREY_RV_LINEAR2TAP render_wav.c $(PORT_SRC) -lm -o $@
+
 $(BUILD)/render_wav_san: render_wav.c $(PORT_SRC) $(wildcard $(DSP)/*.h) presets.h | $(BUILD)
 	$(CC) -std=c11 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all $(CPPFLAGS) \
 	    render_wav.c $(PORT_SRC) -lm -o $@
