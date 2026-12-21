@@ -56,6 +56,20 @@
  * packed 24-bit floats (3 bytes each, see audrey_engine.c). */
 #define AUDREY_REVERB_LEN     22800
 
+/* Silence gate: when the output peak stays below AUDREY_GATE_THRESHOLD (about
+ * -80 dBFS at the output) for AUDREY_GATE_HOLD_MS, the engine sleeps and the
+ * audio ISR emits zeros; any parameter write or half-time toggle wakes it on
+ * the next block. The hold window is the tail-decay countdown: reverb and
+ * echo tails must stay below the threshold that long before sleeping, so a
+ * long tail is never cut. */
+#ifndef AUDREY_GATE_THRESHOLD
+#define AUDREY_GATE_THRESHOLD 1.0e-4f
+#endif
+#ifndef AUDREY_GATE_HOLD_MS
+#define AUDREY_GATE_HOLD_MS   500
+#endif
+#define AUDREY_GATE_HOLD_BLOCKS ((unsigned)(AUDREY_GATE_HOLD_MS * AUDREY_SR / (1000u * AUDREY_BLOCK_FRAMES)))
+
 #define AUDREY_BUFFER_BYTES \
     (2 * AUDREY_KS_LEN * sizeof(float) + 2 * AUDREY_BODY_LEN * 3 + \
      2 * AUDREY_ECHO_LEN * sizeof(int16_t) + AUDREY_REVERB_LEN * 3)
