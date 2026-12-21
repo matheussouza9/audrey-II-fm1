@@ -118,6 +118,9 @@ void audrey_synth_init(void)
         shared_norm[p] = audrey_default_norm[p];
     }
     shared_half_time = 0;
+    gate_wake = 0;
+    gate_quiet = 0;
+    gate_closed = 0;
     limiter_peak[0] = limiter_peak[1] = 0.5f;
 }
 
