@@ -504,10 +504,10 @@ AUDREY_AUDIO_CODE void audrey_engine_set_output_level(audrey_engine *e, float le
 
 static uint32_t prof_reverb, prof_echo;
 
-static AUDREY_AUDIO_CODE uint32_t prof_since(uint32_t start)
+/* Elapsed ticks between two reads of the audio timer (wraps at the period). */
+static AUDREY_AUDIO_CODE uint32_t prof_span(uint32_t start, uint32_t end)
 {
-    const uint32_t now = AUDREY_TICKS();
-    return now >= start ? now - start : now + AUDREY_TICKS_PERIOD() + 1u - start;
+    return end >= start ? end - start : end + AUDREY_TICKS_PERIOD() + 1u - start;
 }
 
 AUDREY_AUDIO_CODE void audrey_engine_prof_take(uint32_t *reverb_ticks, uint32_t *echo_ticks)
@@ -520,6 +520,14 @@ AUDREY_AUDIO_CODE void audrey_engine_prof_take(uint32_t *reverb_ticks, uint32_t 
 AUDREY_AUDIO_CODE void audrey_engine_process(audrey_engine *e, const float *in, float *out_l, float *out_r,
                                              unsigned frames)
 {
+    /* The reverb and echo run inside the per-sample loop, so their times can
+     * only be bracketed per sample; splitting the loop into passes would move
+     * the body delay's writes relative to its reads and change the sound (the
+     * read pointer must advance with every sample). The cheapest sample-exact
+     * attribution is three timer reads per sample: before the reverb, after
+     * it, and after the echo. The old code read four (prof_since re-read the
+     * clock), leaving the mix/body-write gap unattributed; it is now folded
+     * into the echo span. */
     for (unsigned i = 0; i < frames; ++i) {
         audrey_onepole(&e->fb_delay_samp, e->fb_delay_target, e->fb_delay_coef);
 
@@ -545,19 +553,20 @@ AUDREY_AUDIO_CODE void audrey_engine_process(audrey_engine *e, const float *in, 
         float vl, vr;
         const uint32_t t_rv = AUDREY_TICKS();
         reverb_process(&e->verb, l, r, &vl, &vr);
-        prof_reverb += prof_since(t_rv);
+        const uint32_t t_ec = AUDREY_TICKS();
+        prof_reverb += prof_span(t_rv, t_ec);
         l -= (l - vl) * e->verb_mix;
         r -= (r - vr) * e->verb_mix;
 
         body_write(&e->body[0], l * e->fb_gain);
         body_write(&e->body[1], r * e->fb_gain);
 
-        const uint32_t t_ec = AUDREY_TICKS();
         const float el = echo_process(&e->echo[0], l * e->echo_send);
         const float er = echo_process(&e->echo[1], r * e->echo_send);
-        prof_echo += prof_since(t_ec);
 
         out_l[i] = 0.5f * (l + el) * e->output_level;
         out_r[i] = 0.5f * (r + er) * e->output_level;
+
+        prof_echo += prof_span(t_ec, AUDREY_TICKS());
     }
 }
