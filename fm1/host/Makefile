@@ -24,7 +24,7 @@ REF_SRC   := reference/ref_render.cpp reference/sdram_alloc_host.cpp \
              $(DAISYSP)/Filters/tone.cpp $(DAISYSP)/Utility/dcblock.cpp \
              $(DAISYSP)/Dynamics/crossfade.cpp $(DAISYSP)/Dynamics/limiter.cpp
 
-all: $(BUILD)/test_math $(BUILD)/test_modules $(BUILD)/render_wav $(BUILD)/ref_render $(BUILD)/ui_sim
+all: $(BUILD)/test_math $(BUILD)/test_modules $(BUILD)/render_wav $(BUILD)/ref_render $(BUILD)/ui_sim $(BUILD)/test_gate
 
 $(BUILD):
 	mkdir -p $(BUILD) $(OUT)
@@ -54,6 +54,9 @@ MOD_REF   := $(ROOT)/Source/KarplusString.cpp $(ROOT)/Source/BiquadFilters.cpp \
 $(BUILD)/module_port.o: module_port.c $(PORT_SRC) $(wildcard $(DSP)/*.h) | $(BUILD)
 	$(CC) -std=c11 $(CFLAGS) $(CPPFLAGS) -c $< -o $@
 
+$(BUILD)/test_gate: test_gate.c $(PORT_SRC) $(wildcard $(DSP)/*.h) | $(BUILD)
+	$(CC) -std=c11 $(CFLAGS) $(WARN) $(CPPFLAGS) test_gate.c $(PORT_SRC) -lm -o $@
+
 $(BUILD)/test_modules: test_modules.cpp $(BUILD)/module_port.o $(MOD_REF)
 	$(CXX) -std=c++17 $(CFLAGS) -w -I$(ROOT)/Source -I$(DAISYSP) -I$(DAISYSP)/Utility $< $(BUILD)/module_port.o $(MOD_REF) -lm -o $@
 
@@ -62,6 +65,7 @@ $(BUILD)/ref_render: $(REF_SRC) presets.h | $(BUILD)
 
 test: all
 	mkdir -p $(OUT)
+	$(BUILD)/test_gate
 	$(BUILD)/test_math
 	$(BUILD)/test_modules
 	$(BUILD)/render_wav $(OUT)
