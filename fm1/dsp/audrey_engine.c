@@ -312,25 +312,6 @@ AUDREY_INLINE void reverb_process(audrey_reverb *r, float in1, float in2, float 
         int32_t rp = lp->read_pos;
         const float frac = (float)lp->read_pos_frac * (1.0f / (float)DELAYPOS_SCALE);
 
-#ifdef AUDREY_RV_LINEAR2TAP
-        /* Prototype variant: 2-tap linear comb read instead of the 4-tap
-         * cubic one DaisySP uses. Cheaper per sample (~14% faster whole-render
-         * on host). Measured 2026-12-21 (fm1/host, render_wav_rvlin):
-         * 6/7 presets statistically equal to the Daisy reference, but hot_body
-         * darkens consistently (centroid -54%, all 19 windows negative,
-         * compare.py FAIL). Audible => NOT adopted; default stays cubic. */
-        float v0i, v1;
-        if (rp < size - 1) {
-            v0i = RV_LOAD(RV_AT(lp->buf, rp));
-            v1 = RV_LOAD(RV_AT(lp->buf, rp + 1));
-        } else {
-            v0i = RV_LOAD(RV_AT(lp->buf, rp));
-            int32_t rp1 = rp + 1;
-            if (rp1 >= size) rp1 -= size;
-            v1 = RV_LOAD(RV_AT(lp->buf, rp1));
-        }
-        float v0 = v0i + (v1 - v0i) * frac;
-#else
         float a2 = (frac * frac - 1.0f) * (1.0f / 6.0f);
         float a1 = (frac + 1.0f) * 0.5f;
         float am1 = a1 - 1.0f;
@@ -357,7 +338,6 @@ AUDREY_INLINE void reverb_process(audrey_reverb *r, float in1, float in2, float 
         }
         const float fv0 = (float)v0i;
         float v0 = ((am1 * (float)vm1 + a0 * fv0 + a1 * (float)v1 + a2 * (float)v2) * frac + fv0);
-#endif
 
         lp->read_pos_frac += lp->read_pos_frac_inc;
 

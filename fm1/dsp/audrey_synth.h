@@ -45,6 +45,10 @@ float audrey_synth_get(unsigned param);
 /* Control task: the Daisy "delay" toggle (halves echo time instantly). */
 void audrey_synth_set_half_time(int on);
 int audrey_synth_half_time(void);
+/* Control task: force the silence gate open (done by every real change above). */
+void audrey_synth_wake(void);
+/* Audio context / tests: nonzero while the gate has the engine asleep. */
+int audrey_synth_gate_closed(void);
 
 /* Value in engine units for display (Hz, dB, s, ...). */
 float audrey_synth_display_value(unsigned param);

@@ -80,12 +80,13 @@ int main(void)
         if ((unsigned)closed_at < hold) { printf("FAIL: closed after %d blocks, hold is %u\n", closed_at, hold); fail = 1; }
         if (pre_close >= AUDREY_GATE_THRESHOLD) { printf("FAIL: clicked at closing (peak %g)\n", (double)pre_close); fail = 1; }
         for (int i = 0; i < 300; ++i)
-            if (!all_zero()) { printf("FAIL: gate reopened on its own\n"); fail = 1; break; }
+            if (render_block() != 0.0f || !audrey_synth_gate_closed()) { printf("FAIL: gate reopened on its own\n"); fail = 1; break; }
     }
 
     /* 2. A parameter write wakes the engine on the next block. */
     audrey_synth_set(AUDREY_FEEDBACK_GAIN, 0.8f);
-    if (render_block() == 0.0f) { printf("FAIL: no wake on parameter write\n"); fail = 1; }
+    render_block();
+    if (audrey_synth_gate_closed()) { printf("FAIL: no wake on parameter write\n"); fail = 1; }
 
     /* 3. While loud, the gate stays open. */
     for (int i = 0; i < 100; ++i)
@@ -99,7 +100,8 @@ int main(void)
         fail = 1;
     } else {
         audrey_synth_set_half_time(1);
-        if (render_block() == 0.0f) { printf("FAIL: no wake on half-time\n"); fail = 1; }
+        render_block();
+        if (audrey_synth_gate_closed()) { printf("FAIL: no wake on half-time\n"); fail = 1; }
         for (unsigned b = 0; b < hold + 400u; ++b) render_block();
         if (!all_zero()) { printf("FAIL: gate did not re-close after silent wake\n"); fail = 1; }
     }
@@ -114,10 +116,8 @@ int main(void)
         printf("FAIL: gate did not close before wake-latency test\n"); fail = 1;
     } else {
         audrey_synth_set(AUDREY_FEEDBACK_GAIN, 0.8f);
-        int first = -1;
-        for (int b = 0; b < 4; ++b)
-            if (render_block() != 0.0f) { first = b; break; }
-        if (first != 0) { printf("FAIL: wake latency %d blocks after set()\n", first < 0 ? 99 : first); fail = 1; }
+        render_block();
+        if (audrey_synth_gate_closed()) { printf("FAIL: wake latency > 1 block after set()\n"); fail = 1; }
         /* 0.8 self-oscillates by design, so drop to the floor to let it sleep
          * again before the half-time wake check. */
         audrey_synth_set(AUDREY_FEEDBACK_GAIN, 0.0f);
@@ -125,10 +125,8 @@ int main(void)
             printf("FAIL: gate did not re-close after wake-latency test\n"); fail = 1;
         } else {
             audrey_synth_set_half_time(1);
-            int f2 = -1;
-            for (int b = 0; b < 4; ++b)
-                if (render_block() != 0.0f) { f2 = b; break; }
-            if (f2 != 0) { printf("FAIL: wake latency %d blocks after half-time\n", f2 < 0 ? 99 : f2); fail = 1; }
+            render_block();
+            if (audrey_synth_gate_closed()) { printf("FAIL: wake latency > 1 block after half-time\n"); fail = 1; }
         }
     }
 
@@ -163,9 +161,10 @@ int main(void)
     audrey_synth_set(AUDREY_ECHO_FEEDBACK, 0.4f);
     audrey_synth_set(AUDREY_FEEDBACK_GAIN, 1.0f);
     for (unsigned i = 0; i < AUDREY_SR / AUDREY_BLOCK_FRAMES; ++i) render_block();
+    audrey_synth_set(AUDREY_FEEDBACK_GAIN, 0.0f);
     long lastaud = -1;
     for (long b = 0; b < TAIL_BLOCKS; ++b) {
-        audrey_synth_set(AUDREY_FEEDBACK_GAIN, 0.0f); /* wake, same value */
+        audrey_synth_wake(); /* hold the gate open */
         render_block();
         float pk = 0.0f;
         for (unsigned i = 0; i < AUDREY_BLOCK_FRAMES; ++i) {

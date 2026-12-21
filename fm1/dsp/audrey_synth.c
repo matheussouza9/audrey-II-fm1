@@ -72,12 +72,15 @@ static volatile float shared_norm[AUDREY_PARAM_COUNT];
 static volatile int32_t shared_half_time;
 
 /* ---- Silence gate ----
- * The control task raises gate_wake on every parameter write or half-time
- * toggle; the audio context clears it once per block and opens the engine.
- * gate_quiet/gate_closed are audio-context only: the energy tracker closes
+ * The control task bumps gate_writes on every parameter change or half-time
+ * change; the audio context compares it with the count it last saw once per
+ * block and opens the engine when it differs (a counter, so a write racing
+ * the audio read is never lost). gate_seen/gate_quiet/gate_closed are
+ * audio-context only: the energy tracker closes
  * the gate after the output has stayed below AUDREY_GATE_THRESHOLD for the
  * hold window, so tails decay fully before the engine sleeps. */
-static volatile uint8_t gate_wake;
+static volatile uint32_t gate_writes;
+static uint32_t gate_seen;
 static uint32_t gate_quiet;
 static int gate_closed;
 
@@ -118,16 +121,25 @@ void audrey_synth_init(void)
         shared_norm[p] = audrey_default_norm[p];
     }
     shared_half_time = 0;
-    gate_wake = 0;
+    gate_writes = 0;
+    gate_seen = 0;
     gate_quiet = 0;
     gate_closed = 0;
     limiter_peak[0] = limiter_peak[1] = 0.5f;
 }
 
+void audrey_synth_wake(void) { gate_writes = gate_writes + 1u; }
+
+int audrey_synth_gate_closed(void) { return gate_closed; }
+
 void audrey_synth_set(unsigned param, float norm)
 {
-    if (param < AUDREY_PARAM_COUNT) shared_norm[param] = audrey_clampf(norm, 0.0f, 1.0f);
-    gate_wake = 1;
+    if (param >= AUDREY_PARAM_COUNT) return;
+    const float v = audrey_clampf(norm, 0.0f, 1.0f);
+    if (shared_norm[param] != v) {
+        shared_norm[param] = v;
+        audrey_synth_wake();
+    }
 }
 
 float audrey_synth_get(unsigned param)
@@ -135,7 +147,14 @@ float audrey_synth_get(unsigned param)
     return param < AUDREY_PARAM_COUNT ? shared_norm[param] : 0.0f;
 }
 
-void audrey_synth_set_half_time(int on) { shared_half_time = on ? 1 : 0; gate_wake = 1; }
+void audrey_synth_set_half_time(int on)
+{
+    const int v = on ? 1 : 0;
+    if (shared_half_time != v) {
+        shared_half_time = v;
+        audrey_synth_wake();
+    }
+}
 int audrey_synth_half_time(void) { return shared_half_time; }
 
 float audrey_synth_display_value(unsigned param)
@@ -197,9 +216,9 @@ AUDREY_AUDIO_CODE void audrey_synth_render(float *out_l, float *out_r, unsigned 
     }
     /* Silence gate: any control write since the last block wakes the engine;
      * while closed the ISR emits zeros and the engine state stays frozen. */
-    const int wake = gate_wake;
-    gate_wake = 0;
-    if (wake) {
+    const uint32_t writes = gate_writes;
+    if (writes != gate_seen) {
+        gate_seen = writes;
         gate_closed = 0;
         gate_quiet = 0;
     }
